@@ -5,14 +5,13 @@
 import express from 'express';
 import multer from 'multer';
 import {
-  enqueueImageJob,
   getCapabilitiesStatus,
-  getImageJob,
   ImageOperation,
   ImageProcessingError,
   processImageRequest,
 } from '../services/imageProcessingAdapter.ts';
 import { MAX_IMAGE_FILE_BYTES } from '../services/imageValidation.ts';
+import { verifyFirebaseBearerToken } from '../services/firebaseAuthVerify.ts';
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -24,7 +23,18 @@ const upload = multer({
 
 export const imageRouter = express.Router();
 
+// Protect this router before multer reads the multipart body into memory.
+imageRouter.use(async (req, res, next) => {
+  const user = await verifyFirebaseBearerToken(req);
+  if (!user || user.isAnonymous) {
+    return res.status(401).json({ error: 'Authentication required', code: 'AUTH_REQUIRED' });
+  }
+  res.locals.userId = user.uid;
+  next();
+});
+
 imageRouter.get('/capabilities', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
   res.json(getCapabilitiesStatus());
 });
 
@@ -36,18 +46,14 @@ async function handleImageRoute(operation: ImageOperation, req: express.Request,
     });
   }
 
+  // Do not return an in-memory 202 job: it would disappear across Vercel instances.
+  // A durable async queue will be enabled only when persistent blob storage + a worker queue are configured.
   const asyncMode = req.query.async === '1' || req.body?.async === 'true';
-
   if (asyncMode) {
-    const job = enqueueImageJob({
-      operation,
-      buffer: req.file.buffer,
-      originalName: req.file.originalname || 'image',
-      declaredMime: req.file.mimetype,
-      quality: req.body?.quality,
-      scale: req.body?.scale,
+    return res.status(409).json({
+      error: 'Asynchronous image jobs are not enabled on this deployment. Use the synchronous processing endpoint.',
+      code: 'ASYNC_JOBS_NOT_CONFIGURED',
     });
-    return res.status(202).json(job);
   }
 
   try {
@@ -85,14 +91,6 @@ imageRouter.post('/upscale', upload.single('file'), (req, res) => {
 
 imageRouter.post('/webp', upload.single('file'), (req, res) => {
   void handleImageRoute('webp', req, res);
-});
-
-imageRouter.get('/jobs/:jobId', (req, res) => {
-  const job = getImageJob(req.params.jobId);
-  if (!job) {
-    return res.status(404).json({ error: 'Job not found or expired' });
-  }
-  return res.json(job);
 });
 
 // Multer error handler (file too large, etc.)
