@@ -60,3 +60,33 @@ test('verifySignedOAuthState rejects expired state tokens', () => {
 
   assert.throws(() => verifySignedOAuthState(state, nonce, TEST_KEY), /expired/i);
 });
+
+test('production encryption rejects missing or non-hex keys', () => {
+  const previousNodeEnv = process.env.NODE_ENV;
+  const previousKey = process.env.TOKEN_ENCRYPTION_KEY;
+  try {
+    process.env.NODE_ENV = 'production';
+    delete process.env.TOKEN_ENCRYPTION_KEY;
+    assert.throws(() => encryptSecret('secret'), /exactly 64 hexadecimal characters/i);
+    assert.throws(() => encryptSecret('secret', 'a-passphrase'), /exactly 64 hexadecimal characters/i);
+    assert.doesNotThrow(() => encryptSecret('secret', TEST_KEY));
+  } finally {
+    if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = previousNodeEnv;
+    if (previousKey === undefined) delete process.env.TOKEN_ENCRYPTION_KEY;
+    else process.env.TOKEN_ENCRYPTION_KEY = previousKey;
+  }
+});
+
+test('OAuth state requires the matching browser nonce cookie', () => {
+  const { state } = createSignedOAuthState(
+    {
+      userId: 'firebase-uid-123',
+      redirectUri: 'https://example.com/api/gsc/oauth/callback',
+      origin: 'https://example.com',
+    },
+    60_000,
+    TEST_KEY
+  );
+  assert.throws(() => verifySignedOAuthState(state, undefined, TEST_KEY), /nonce cookie is missing/i);
+});
