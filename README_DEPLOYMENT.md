@@ -38,6 +38,7 @@ Configure these in `.env` locally and in **Vercel Project Settings → Environme
 | `APP_ENV` (Worker runtime) | **Required in Prod** | Set to `production` to disable the local development CORS origin |
 | `IMAGE_WORKER_ALLOWED_ORIGINS` | Optional | Comma-separated exact extra origins for approved preview deployments |
 | `MAX_CONCURRENT_INFERENCES` | Optional | `1` by default; only `1` or `2` accepted |
+| `MAX_IN_FLIGHT_REQUESTS` | Optional | `2` by default; Worker rejects excess concurrent upload requests with HTTP 429; values 1–4 |
 
 Generate secure production keys (use a different random value for each secret):
 ```bash
