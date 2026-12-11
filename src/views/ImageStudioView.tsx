@@ -194,12 +194,12 @@ export const ImageStudioView: React.FC = () => {
             </div>
             <div>
               <div className="font-semibold text-foreground">
-                {language === 'fa' ? 'حذف خودکار فایل‌های موقت' : 'Automatic Temp Cleanup'}
+                {language === 'fa' ? 'پردازش مستقیم و امن' : 'Direct & Secure Processing'}
               </div>
               <p className="text-muted-foreground mt-1 leading-relaxed">
                 {language === 'fa'
-                  ? 'تمام فایل‌های آپلودشده و خروجی‌ها بلافاصله پس از پردازش و با زمان‌بندی TTL پاکسازی می‌شوند.'
-                  : 'Uploaded binaries and processed artifacts are cleaned up immediately after streaming and via TTL expiration.'}
+                  ? 'تصاویر پس از دریافت مجوز کوتاه‌عمر، مستقیماً بین مرورگر و Worker جابه‌جا می‌شوند؛ کلید محرمانه Worker در مرورگر قرار نمی‌گیرد.'
+                  : 'After a short-lived operation ticket is issued, images move directly between the browser and Worker. The long-lived Worker secret never reaches the browser.'}
               </p>
             </div>
             <div>
