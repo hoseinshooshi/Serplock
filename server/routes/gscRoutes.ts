@@ -239,8 +239,20 @@ gscRouter.get('/oauth/callback', async (req, res) => {
       redirectUri: verifiedState.redirectUri || oauthConfig.redirectUri,
     });
 
-    // Existing credentials may be unreadable after a key mismatch or legacy data issue.
-    // Treat that GSC record as absent; a fresh refresh token can safely replace it.
+    // Google can omit refresh_token on repeat authorizations even when prompt=consent
+    // is used. Never silently keep an old token here: it may be the exact token that
+    // triggered RECONNECT_REQUIRED. Require a newly issued offline credential.
+    console.info('[gsc] OAuth token exchange completed; refresh token received:', Boolean(tokenRes.refresh_token));
+    if (!tokenRes.refresh_token) {
+      return renderCallbackResult(
+        false,
+        'Google did not issue a new offline refresh token, so the old connection was not reused. First disconnect the saved GSC connection in Serplock, then remove Serplock access from your Google Account third-party connections at https://myaccount.google.com/connections. After that, start Connect again and approve access.',
+        verifiedState.origin
+      );
+    }
+
+    // Existing connection data is optional metadata only. If its ciphertext is unreadable,
+    // start a clean record; the new refresh token below always replaces the old credential.
     let existing: GscConnectionSecretRecord | null = null;
     try {
       existing = await getGscConnection(verifiedState.userId, req);
@@ -248,14 +260,6 @@ gscRouter.get('/oauth/callback', async (req, res) => {
       console.warn(
         '[gsc] Replacing unreadable stored credentials after fresh OAuth:',
         readError instanceof Error ? readError.message : String(readError)
-      );
-    }
-
-    if (!tokenRes.refresh_token && !existing?.encryptedRefreshToken) {
-      return renderCallbackResult(
-        false,
-        'Google did not return a new refresh token. Revoke Serplock access in your Google Account permissions, then reconnect and approve access again.',
-        verifiedState.origin
       );
     }
 
@@ -273,9 +277,7 @@ gscRouter.get('/oauth/callback', async (req, res) => {
     const record: GscConnectionSecretRecord = {
       userId: verifiedState.userId,
       googleEmail: googleEmail || existing?.googleEmail || null,
-      encryptedRefreshToken: tokenRes.refresh_token
-        ? encryptSecret(tokenRes.refresh_token)
-        : existing!.encryptedRefreshToken,
+      encryptedRefreshToken: encryptSecret(tokenRes.refresh_token),
       encryptedAccessToken: encryptSecret(tokenRes.access_token),
       accessTokenExpiresAt: Date.now() + (tokenRes.expires_in || 3600) * 1000,
       scope: tokenRes.scope || GSC_READONLY_SCOPE,
