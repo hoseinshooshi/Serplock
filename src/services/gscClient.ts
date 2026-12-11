@@ -105,7 +105,9 @@ async function getBearerHeaders(): Promise<Record<string, string>> {
   if (!currentUser || currentUser.isAnonymous) {
     throw new Error('Please sign in with a registered Google account to access Search Console.');
   }
-  const token = await currentUser.getIdToken();
+  // Force a fresh Firebase ID token before sending requests to the Admin SDK verifier.
+  // This refreshes an expired/stale token without signing the user out.
+  const token = await currentUser.getIdToken(true);
   return {
     Authorization: `Bearer ${token}`,
   };
