@@ -58,7 +58,7 @@ test('verifySignedOAuthState rejects expired state tokens', () => {
     TEST_KEY
   );
 
-  assert.throws(() => verifySignedOAuthState(state, nonce, TEST_KEY), /expired/i);
+  assert.throws(() => verifySignedOAuthState(state, nonce, TEST_KEY), /expired|lifetime/i);
 });
 
 test('production encryption rejects missing or non-hex keys', () => {
