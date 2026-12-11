@@ -171,16 +171,17 @@ export async function getGscConnection(
 
   if (!encryptedBlob) return null;
 
+  let parsed: GscConnectionSecretRecord;
   try {
-    const parsed = JSON.parse(decryptSecret(encryptedBlob)) as GscConnectionSecretRecord;
-    if (parsed.userId !== userId) {
-      // Strict user isolation: never return another user's connection
-      return null;
-    }
-    return parsed;
+    parsed = JSON.parse(decryptSecret(encryptedBlob)) as GscConnectionSecretRecord;
   } catch {
+    throw new Error('Stored GSC credentials could not be decrypted. Verify TOKEN_ENCRYPTION_KEY has not changed.');
+  }
+  if (!parsed || parsed.userId !== userId) {
+    // Strict user isolation: never return another user's connection.
     return null;
   }
+  return parsed;
 }
 
 export async function deleteGscConnection(userId: string, res?: Response): Promise<void> {
