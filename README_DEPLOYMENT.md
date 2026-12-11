@@ -9,13 +9,13 @@ This project combines a React + Vite frontend with an Express backend (`server.t
 | Layer | Purpose | Deployment Target |
 | :--- | :--- | :--- |
 | **Frontend SPA** | Redesigned SEO Workspace, Search Console dashboard, Image Processing Studio | Vercel Static Build (`dist/`) |
-| **Node / Express API** | `/api/gsc/*` (OAuth, encrypted token vault, GSC proxy) & `/api/image/*` (validation, WebP adapter, async jobs) | Vercel Serverless Function (`api/index.ts`) or `tsx server.ts` |
+| **Node / Express API** | `/api/gsc/*` (OAuth, encrypted token vault, GSC proxy) & authenticated `/api/image/*` (validation, WebP adapter, synchronous worker proxy) | Vercel Serverless Function (`api/index.ts`) or `tsx server.ts` |
 | **Python WebP Serverless** | Optional serverless `Pillow` WebP endpoint (`/api/python/webp`) | Vercel Python Function (`api/python/webp.py`) |
 | **Dedicated ML Worker** | Heavy inference for `rembg` (Background Remover) and `Real-ESRGAN` (2x/4x Upscaler) | Docker container (`worker/Dockerfile`) on Cloud Run, Railway, Fly.io, or Render |
 | **Firebase Auth & Firestore** | Registered Google Sign-In + project entities & non-secret GSC metadata | Firebase Project (`firebase-applet-config.json`) |
 
 > **Why a separate Python Worker for `rembg` & `Real-ESRGAN`?**
-> `rembg` (`onnxruntime` + U2-Net weights) and `Real-ESRGAN` (`torch` + RRDBNet weights) exceed Vercel's serverless bundle size and execution limits. The Express backend isolates them behind `IMAGE_WORKER_URL` so WebP conversion runs immediately while heavy ML jobs proxy cleanly when a worker URL is configured.
+> `rembg` (`onnxruntime` + U2-Net weights) and `Real-ESRGAN` (`torch` + RRDBNet weights) run in the separate worker. The API proxies requests synchronously and enforces a 25-second upstream timeout on Vercel (the configured function limit is 30 seconds). Long-running image jobs can therefore time out; do not enable async job polling until durable blob storage and a persistent queue/worker consumer are deployed. The old process-local `Map` queue has been removed.
 
 ---
 
@@ -25,15 +25,15 @@ Configure these in `.env` locally and in **Vercel Project Settings → Environme
 
 | Variable | Required | Description |
 | :--- | :--- | :--- |
-| `APP_URL` | Recommended | Public base URL (e.g. `https://your-domain.vercel.app`) |
+| `APP_URL` | **Required in Prod** | Canonical HTTPS origin only (e.g. `https://your-domain.vercel.app`; no path/query) |
 | `GOOGLE_CLIENT_ID` | For GSC | Google Cloud OAuth 2.0 Web Client ID |
 | `GOOGLE_CLIENT_SECRET` | For GSC | Google Cloud OAuth 2.0 Web Client Secret (server-only) |
 | `GOOGLE_REDIRECT_URI` | Optional | Explicit OAuth callback URL (`${APP_URL}/api/gsc/oauth/callback`) |
 | `TOKEN_ENCRYPTION_KEY` | **Required in Prod** | 64-char hex or passphrase used for AES-256-GCM token encryption & HMAC state |
-| `KV_REST_API_URL` / `UPSTASH_REDIS_REST_URL` | Recommended in Vercel | Persistent Redis REST endpoint for multi-instance GSC encrypted vault storage |
-| `KV_REST_API_TOKEN` / `UPSTASH_REDIS_REST_TOKEN` | Recommended in Vercel | Auth token for Vercel KV / Upstash Redis |
+| `KV_REST_API_URL` / `UPSTASH_REDIS_REST_URL` | **Required in Prod** | Persistent Redis REST endpoint for GSC encrypted vault storage; production startup fails without it |
+| `KV_REST_API_TOKEN` / `UPSTASH_REDIS_REST_TOKEN` | **Required in Prod** | Auth token for Vercel KV / Upstash Redis |
 | `IMAGE_WORKER_URL` | For `rembg` & `Real-ESRGAN` | Base URL of the deployed Python FastAPI worker (`worker/`) |
-| `IMAGE_WORKER_SECRET` | Recommended | Shared bearer secret sent in `Authorization: Bearer ...` to the Python worker |
+| `IMAGE_WORKER_SECRET` | **Required with Worker** | Shared secret sent in the `X-Worker-Secret` header; the Worker refuses to start without it |
 
 Generate a secure `TOKEN_ENCRYPTION_KEY`:
 ```bash
@@ -68,31 +68,37 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 
 1. Connect the repository to Vercel.
 2. Vercel automatically detects `vercel.json` (`buildCommand: npm run build`, `outputDirectory: dist`, rewrites for `/api/*` and `/api/python/webp`).
-3. Add **Upstash Redis** (or **Vercel KV**) from the Vercel Marketplace so encrypted GSC refresh tokens persist reliably across serverless cold starts (`KV_REST_API_URL` / `KV_REST_API_TOKEN`).
-4. Set `TOKEN_ENCRYPTION_KEY`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `APP_URL` in Vercel Environment Variables.
+3. Add **Upstash Redis** (or compatible Vercel KV REST integration) before deploying. It is mandatory for production GSC storage; the app fails fast if Redis is missing or not reachable when accessed.
+4. Set `TOKEN_ENCRYPTION_KEY`, `APP_URL`, `KV_REST_API_URL`, and `KV_REST_API_TOKEN` in Vercel Environment Variables. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` together when enabling GSC. Set `GOOGLE_REDIRECT_URI` only when it is the matching callback under `APP_URL`.
 5. Deploy via `vercel --prod` or Git push.
 
 ---
 
 ## 5. Deploying the Python ML Worker (`worker/`)
 
-Build and deploy the standalone FastAPI service (`rembg`, `Real-ESRGAN`, `Pillow`) anywhere Docker containers run:
+Build and deploy the standalone FastAPI service (`rembg`, `Real-ESRGAN`, `Pillow`) anywhere Docker containers run. `IMAGE_WORKER_SECRET` is mandatory; the service will refuse to start without it. Keep `MAX_CONCURRENT_INFERENCES=1` unless the host has enough memory for parallel model inference:
 
 ```bash
 cd worker
 docker build -t seo-image-worker .
-docker run -p 8080:8080 -e IMAGE_WORKER_SECRET=your-secret seo-image-worker
+docker run -p 8080:8080 -e IMAGE_WORKER_SECRET=your-long-random-secret -e MAX_CONCURRENT_INFERENCES=1 seo-image-worker
 ```
 
 Recommended cloud hosts:
 - **Google Cloud Run**: `gcloud run deploy seo-image-worker --source ./worker --memory 4Gi --cpu 2 --timeout 300`
 - **Railway / Fly.io / Render**: Deploy directly from `worker/Dockerfile` with `>= 2–4 GB RAM` (needed for ONNX & PyTorch models).
 
-Once deployed, set `IMAGE_WORKER_URL=https://your-worker-url` and `IMAGE_WORKER_SECRET` in Vercel environment variables.
+Once deployed, set `IMAGE_WORKER_URL=https://your-worker-url` and the identical `IMAGE_WORKER_SECRET` in Vercel environment variables. Production accepts HTTPS worker URLs only. The worker enforces a 15 MB input cap, 36 MP input cap, 64 MP / 16,384 px output cap, 128 MB output cap, and a default of one inference at a time.
 
 ---
 
-## 6. Local Development & Verification
+## 6. Image API behavior and current async limitation
+
+All `/api/image/*` routes require a Firebase ID token from a registered (non-anonymous) user. Authentication runs before Multer reads the upload into memory. The API rejects `?async=1` with `409 ASYNC_JOBS_NOT_CONFIGURED`; the frontend currently uses synchronous requests.
+
+This is intentional: a durable async implementation needs persistent binary storage for inputs/outputs (for example, a private Cloud Storage bucket) plus a persistent queue and worker consumer. Storing only job metadata in Redis or keeping a Node `Map` is not sufficient. The current synchronous Vercel proxy aborts the worker request after 25 seconds to stay inside the 30-second function configuration. For longer Real-ESRGAN jobs, host the API on a runtime with a suitable request duration or add the full blob-storage + queue architecture before enabling async mode.
+
+## 7. Local Development & Verification
 
 ```bash
 npm install
