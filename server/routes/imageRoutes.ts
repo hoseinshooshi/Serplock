@@ -6,12 +6,14 @@ import express from 'express';
 import multer from 'multer';
 import {
   getCapabilitiesStatus,
+  getWorkerUrl,
   ImageOperation,
   ImageProcessingError,
   processImageRequest,
 } from '../services/imageProcessingAdapter.ts';
 import { MAX_IMAGE_FILE_BYTES } from '../services/imageValidation.ts';
 import { verifyFirebaseBearerToken } from '../services/firebaseAuthVerify.ts';
+import { createImageWorkerTicket } from '../services/imageWorkerTicket.ts';
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -36,6 +38,31 @@ imageRouter.use(async (req, res, next) => {
 imageRouter.get('/capabilities', (_req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   res.json(getCapabilitiesStatus());
+});
+
+imageRouter.post('/worker-ticket', (req, res) => {
+  const operation = req.body?.operation;
+  if (!['remove-bg', 'upscale', 'webp'].includes(operation)) {
+    return res.status(400).json({ error: 'A valid image operation is required.', code: 'INVALID_OPERATION' });
+  }
+
+  try {
+    const workerUrl = getWorkerUrl();
+    if (!workerUrl) {
+      return res.status(503).json({
+        error: 'Dedicated Python Image Worker is not configured.',
+        code: 'WORKER_NOT_CONFIGURED',
+      });
+    }
+    const { ticket, expiresIn } = createImageWorkerTicket(res.locals.userId, operation as ImageOperation);
+    res.setHeader('Cache-Control', 'no-store, max-age=0');
+    return res.json({ workerUrl, ticket, expiresIn });
+  } catch (err) {
+    return res.status(503).json({
+      error: err instanceof Error ? err.message : 'Could not issue worker ticket.',
+      code: 'WORKER_TICKET_FAILED',
+    });
+  }
 });
 
 async function handleImageRoute(operation: ImageOperation, req: express.Request, res: express.Response) {
