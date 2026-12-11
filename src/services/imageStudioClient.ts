@@ -8,7 +8,8 @@ import { auth } from './firebase.ts';
 
 async function getImageAuthHeaders(): Promise<Record<string, string>> {
   const user = auth.currentUser || await new Promise<typeof auth.currentUser>(resolve => {
-    const unsubscribe = onAuthStateChanged(auth, currentUser => {
+    let unsubscribe = () => undefined;
+    unsubscribe = onAuthStateChanged(auth, currentUser => {
       unsubscribe();
       resolve(currentUser);
     });
@@ -48,7 +49,9 @@ export interface ImageProcessResponse {
   outputHeight: number;
   savingsPercent: number;
   hasAlpha: boolean;
-  outputBase64: string;
+  outputBase64?: string;
+  /** Present for direct Worker responses; avoids base64 memory expansion for large images. */
+  outputBlob?: Blob;
   processingMs: number;
 }
 
@@ -69,16 +72,6 @@ function endpointFor(operation: ImageStudioOperation): string {
     : operation === 'upscale'
       ? '/api/upscale'
       : '/api/webp';
-}
-
-async function blobToBase64(blob: Blob): Promise<string> {
-  const bytes = new Uint8Array(await blob.arrayBuffer());
-  let binary = '';
-  const chunkSize = 0x8000;
-  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
-    binary += String.fromCharCode(...bytes.subarray(offset, Math.min(offset + chunkSize, bytes.length)));
-  }
-  return btoa(binary);
 }
 
 async function readImageDimensions(blob: Blob): Promise<{ width: number; height: number }> {
@@ -169,10 +162,9 @@ async function processDirectWithWorker(params: {
   }
 
   const outputBlob = await response.blob();
-  const [originalDimensions, outputDimensions, outputBase64] = await Promise.all([
+  const [originalDimensions, outputDimensions] = await Promise.all([
     readImageDimensions(params.file),
     readImageDimensions(outputBlob),
-    blobToBase64(outputBlob),
   ]);
   const outputMime = outputBlob.type || 'application/octet-stream';
   const outputExt = outputMime === 'image/webp' ? 'webp' : outputMime === 'image/png' ? 'png' : 'jpg';
@@ -195,7 +187,7 @@ async function processDirectWithWorker(params: {
       ? Number((((params.file.size - outputBlob.size) / params.file.size) * 100).toFixed(1))
       : 0,
     hasAlpha: response.headers.get('x-image-has-alpha') === 'true',
-    outputBase64,
+    outputBlob,
     processingMs: Number(response.headers.get('x-image-processing-ms') || 0),
   };
 }
