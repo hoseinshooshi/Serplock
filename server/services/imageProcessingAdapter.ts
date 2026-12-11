@@ -3,10 +3,9 @@
  * Decouples the frontend & Express API from where image processing executes:
  *  - Python Worker (FastAPI running rembg, Real-ESRGAN, Pillow) via IMAGE_WORKER_URL
  *  - Local Node/Sharp adapter for fast WebP conversion & metadata inspection
- *  - Async job queue & temporary file auto-cleanup
+ * Heavy operations are synchronous over the private worker API; no process-local job state is exposed.
  */
 import sharp from 'sharp';
-import crypto from 'node:crypto';
 import {
   ALLOWED_IMAGE_MIME_TYPES,
   calculateSavingsPercent,
@@ -15,9 +14,6 @@ import {
   validateImageDimensions,
   validateImageUploadInput,
 } from './imageValidation.ts';
-import { removeTempFile, startTempCleanupScheduler, writeTempArtifact } from './tempStorage.ts';
-
-startTempCleanupScheduler();
 
 export type ImageOperation = 'remove-bg' | 'upscale' | 'webp';
 
@@ -54,32 +50,34 @@ export class ImageProcessingError extends Error {
   }
 }
 
-export interface ImageJobStatus {
-  id: string;
-  operation: ImageOperation;
-  status: 'queued' | 'processing' | 'completed' | 'failed';
-  progress: number;
-  createdAt: string;
-  error?: string;
-  code?: string;
-  setupHint?: string;
-  result?: ImageProcessingResult;
-}
-
-const jobStore = new Map<string, ImageJobStatus>();
-
-function pruneOldJobs() {
-  const cutoff = Date.now() - 15 * 60 * 1000;
-  for (const [id, job] of jobStore.entries()) {
-    if (new Date(job.createdAt).getTime() < cutoff) {
-      jobStore.delete(id);
-    }
-  }
-}
-
 export function getWorkerUrl(): string | null {
-  const url = (process.env.IMAGE_WORKER_URL || '').trim().replace(/\/+$/, '');
-  return url || null;
+  const raw = (process.env.IMAGE_WORKER_URL || '').trim();
+  if (!raw) return null;
+
+  let parsed: URL;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    throw new ImageProcessingError('IMAGE_WORKER_URL is not a valid absolute URL.', 503, 'WORKER_URL_INVALID');
+  }
+
+  const isLocalHttp =
+    parsed.protocol === 'http:' &&
+    (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1');
+  if (
+    (parsed.protocol !== 'https:' && !(process.env.NODE_ENV !== 'production' && isLocalHttp)) ||
+    parsed.username ||
+    parsed.password ||
+    parsed.search ||
+    parsed.hash
+  ) {
+    throw new ImageProcessingError(
+      'IMAGE_WORKER_URL must be an HTTPS base URL without credentials, query, or fragment.',
+      503,
+      'WORKER_URL_INVALID'
+    );
+  }
+  return parsed.toString().replace(/\/+$/, '');
 }
 
 export function getCapabilitiesStatus() {
@@ -124,6 +122,15 @@ async function callPythonWorker(
     );
   }
 
+  const workerSecret = (process.env.IMAGE_WORKER_SECRET || '').trim();
+  if (!workerSecret) {
+    throw new ImageProcessingError(
+      'IMAGE_WORKER_SECRET is required whenever IMAGE_WORKER_URL is configured.',
+      503,
+      'WORKER_SECRET_MISSING'
+    );
+  }
+
   const form = new FormData();
   const blob = new Blob([new Uint8Array(fileBuffer)], { type: mimeType });
   form.append('file', blob, fileName);
@@ -131,10 +138,9 @@ async function callPythonWorker(
     form.append(k, v);
   }
 
-  const headers: Record<string, string> = {};
-  if (process.env.IMAGE_WORKER_SECRET) {
-    headers['X-Worker-Secret'] = process.env.IMAGE_WORKER_SECRET;
-  }
+  const headers: Record<string, string> = {
+    'X-Worker-Secret': workerSecret,
+  };
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 120_000);
@@ -145,6 +151,7 @@ async function callPythonWorker(
       headers,
       body: form,
       signal: controller.signal,
+      redirect: 'error',
     });
 
     if (!resp.ok) {
@@ -214,13 +221,8 @@ export async function processImageRequest(params: {
     throw new ImageProcessingError(dimCheck.error, 400, 'DIMENSIONS_EXCEEDED');
   }
 
-  const inputExt = check.detectedMime === 'image/png' ? 'png' : check.detectedMime === 'image/webp' ? 'webp' : 'jpg';
-  const tempIn = await writeTempArtifact(params.buffer, inputExt);
-  let tempOutPath: string | null = null;
-
-  try {
-    const origWidth = inputMeta.width || 0;
-    const origHeight = inputMeta.height || 0;
+  const origWidth = inputMeta.width || 0;
+  const origHeight = inputMeta.height || 0;
 
     if (params.operation === 'remove-bg') {
       const workerRes = await callPythonWorker(
@@ -230,9 +232,6 @@ export async function processImageRequest(params: {
         check.detectedMime,
         {}
       );
-      const tempOut = await writeTempArtifact(workerRes.outputBuffer, 'png');
-      tempOutPath = tempOut.filePath;
-
       return {
         operation: 'remove-bg',
         adapter: 'WorkerHttpAdapter',
@@ -263,9 +262,6 @@ export async function processImageRequest(params: {
         check.detectedMime,
         { scale: String(scale) }
       );
-      const tempOut = await writeTempArtifact(workerRes.outputBuffer, 'png');
-      tempOutPath = tempOut.filePath;
-
       return {
         operation: 'upscale',
         adapter: 'WorkerHttpAdapter',
@@ -297,9 +293,6 @@ export async function processImageRequest(params: {
         check.detectedMime,
         { quality: String(quality) }
       );
-      const tempOut = await writeTempArtifact(workerRes.outputBuffer, 'webp');
-      tempOutPath = tempOut.filePath;
-
       return {
         operation: 'webp',
         adapter: 'WorkerHttpAdapter',
@@ -330,9 +323,6 @@ export async function processImageRequest(params: {
       })
       .toBuffer({ resolveWithObject: true });
 
-    const tempOut = await writeTempArtifact(outputBuffer, 'webp');
-    tempOutPath = tempOut.filePath;
-
     return {
       operation: 'webp',
       adapter: 'LocalSharpWebpAdapter',
@@ -352,59 +342,4 @@ export async function processImageRequest(params: {
       outputBase64: outputBuffer.toString('base64'),
       processingMs: Date.now() - startedAt,
     };
-  } finally {
-    await removeTempFile(tempIn.filePath);
-    await removeTempFile(tempOutPath);
-  }
-}
-
-export function enqueueImageJob(params: {
-  operation: ImageOperation;
-  buffer: Buffer;
-  originalName: string;
-  declaredMime?: string;
-  quality?: unknown;
-  scale?: unknown;
-}): ImageJobStatus {
-  pruneOldJobs();
-  const id = `imgjob-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
-  const job: ImageJobStatus = {
-    id,
-    operation: params.operation,
-    status: 'queued',
-    progress: 10,
-    createdAt: new Date().toISOString(),
-  };
-  jobStore.set(id, job);
-
-  setImmediate(async () => {
-    const current = jobStore.get(id);
-    if (!current) return;
-    current.status = 'processing';
-    current.progress = 45;
-
-    try {
-      const result = await processImageRequest(params);
-      current.status = 'completed';
-      current.progress = 100;
-      current.result = result;
-    } catch (err) {
-      current.status = 'failed';
-      current.progress = 100;
-      if (err instanceof ImageProcessingError) {
-        current.error = err.message;
-        current.code = err.code;
-        current.setupHint = err.setupHint;
-      } else {
-        current.error = err instanceof Error ? err.message : 'Image processing failed';
-        current.code = 'PROCESSING_ERROR';
-      }
-    }
-  });
-
-  return job;
-}
-
-export function getImageJob(jobId: string): ImageJobStatus | null {
-  return jobStore.get(jobId) || null;
 }
