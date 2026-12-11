@@ -36,8 +36,11 @@ const OAUTH_NONCE_COOKIE = 'gsc_oauth_nonce';
 export const gscRouter = express.Router();
 
 function getRequestOrigin(req: express.Request): string {
-  const appUrl = (process.env.APP_URL || '').trim().replace(/\/+$/, '');
-  if (appUrl && appUrl !== 'MY_APP_URL') return appUrl;
+  const appUrl = (process.env.APP_URL || '').trim();
+  if (appUrl && appUrl !== 'MY_APP_URL') return new URL(appUrl).origin;
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('APP_URL must be configured in production; request Host headers are not trusted for OAuth origins.');
+  }
   const proto = (req.headers['x-forwarded-proto'] as string)?.split(',')[0]?.trim() || req.protocol || 'http';
   const host = (req.headers['x-forwarded-host'] as string)?.split(',')[0]?.trim() || req.get('host') || 'localhost:3000';
   return `${proto}://${host}`;
@@ -148,22 +151,30 @@ gscRouter.get('/oauth/callback', async (req, res) => {
   const code = typeof req.query.code === 'string' ? req.query.code : null;
   const state = typeof req.query.state === 'string' ? req.query.state : null;
 
-  const renderCallbackResult = (ok: boolean, message: string) => {
-    const safeMsg = JSON.stringify(message);
-    const redirectOrigin = getRequestOrigin(req);
+  const renderCallbackResult = (ok: boolean, message: string, originOverride?: string) => {
+    const safeMsg = JSON.stringify(message).replace(/</g, '\\u003c');
+    const safeHtmlMessage = message.replace(/[&<>"']/g, char => ({
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '"': '&quot;',
+      "'": '&#39;',
+    })[char] || char);
+    const redirectOrigin = originOverride || getRequestOrigin(req);
+    res.setHeader('Cache-Control', 'no-store, max-age=0');
     return res.status(ok ? 200 : 400).send(`<!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><title>Google Search Console Connection</title></head>
 <body style="font-family: system-ui, sans-serif; background:#f8f7f4; color:#1a1f2e; display:flex; align-items:center; justify-content:center; min-height:100vh; margin:0;">
   <div style="background:#fff; border:1px solid #e8e6e1; border-radius:8px; padding:24px; max-width:420px; text-align:center;">
     <h2 style="margin:0 0 8px 0; font-size:16px;">${ok ? 'Google Search Console Connected' : 'Connection Failed'}</h2>
-    <p style="margin:0 0 16px 0; font-size:13px; color:#6b7280;">${message.replace(/</g, '&lt;')}</p>
+    <p style="margin:0 0 16px 0; font-size:13px; color:#6b7280;">${safeHtmlMessage}</p>
     <script>
       (function() {
         var payload = { type: 'GSC_OAUTH_COMPLETE', ok: ${ok}, message: ${safeMsg} };
         try {
           if (window.opener && !window.opener.closed) {
-            window.opener.postMessage(payload, '*');
+            window.opener.postMessage(payload, ${JSON.stringify(redirectOrigin)});
             window.close();
             return;
           }
@@ -189,11 +200,20 @@ gscRouter.get('/oauth/callback', async (req, res) => {
   try {
     const cookies = parseCookies(req.headers.cookie);
     const expectedNonce = cookies[OAUTH_NONCE_COOKIE];
-    const verifiedState = verifySignedOAuthState(state, expectedNonce);
+    if (!expectedNonce) {
+      return renderCallbackResult(false, 'OAuth session cookie is missing or expired. Please start the connection again.');
+    }
 
+    const verifiedState = verifySignedOAuthState(state, expectedNonce);
     const oauthConfig = getGoogleOAuthConfig(req);
     if (!oauthConfig) {
-      return renderCallbackResult(false, 'Server OAuth configuration missing.');
+      return renderCallbackResult(false, 'Server OAuth configuration missing.', verifiedState.origin);
+    }
+    if (
+      verifiedState.origin !== getRequestOrigin(req) ||
+      verifiedState.redirectUri !== oauthConfig.redirectUri
+    ) {
+      return renderCallbackResult(false, 'OAuth origin or redirect URI validation failed.', verifiedState.origin);
     }
 
     const tokenRes = await exchangeAuthCodeForTokens(code, {
@@ -207,7 +227,8 @@ gscRouter.get('/oauth/callback', async (req, res) => {
       if (!existing?.encryptedRefreshToken) {
         return renderCallbackResult(
           false,
-          'Google did not return a refresh token. Please revoke prior access in Google Account permissions and reconnect.'
+          'Google did not return a refresh token. Please revoke prior access in Google Account permissions and reconnect.',
+          verifiedState.origin
         );
       }
     }
@@ -251,7 +272,8 @@ gscRouter.get('/oauth/callback', async (req, res) => {
 
     return renderCallbackResult(
       true,
-      `Connected${googleEmail ? ` as ${googleEmail}` : ''}. Found ${properties.length} Search Console propert${properties.length === 1 ? 'y' : 'ies'}.`
+      `Connected${googleEmail ? ` as ${googleEmail}` : ''}. Found ${properties.length} Search Console propert${properties.length === 1 ? 'y' : 'ies'}.`,
+      verifiedState.origin
     );
   } catch (err) {
     return renderCallbackResult(
