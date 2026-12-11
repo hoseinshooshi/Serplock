@@ -5,8 +5,10 @@
 import express from 'express';
 import { gscRouter } from './routes/gscRoutes.ts';
 import { imageRouter } from './routes/imageRoutes.ts';
+import { assertProductionConfig } from './services/productionConfig.ts';
 
 export function createApiApp() {
+  assertProductionConfig();
   const app = express();
   app.set('trust proxy', 1);
 
