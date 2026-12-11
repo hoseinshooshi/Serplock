@@ -61,28 +61,40 @@ app = FastAPI(title="SEO Workspace Image Processing Worker", version="1.2.0")
 
 
 def _configured_origins() -> list[str]:
+    production = os.environ.get("APP_ENV", "").lower() == "production"
     origins: set[str] = set()
+
+    def parse_origin(value: str, label: str) -> str:
+        parsed = urlsplit(value)
+        if (
+            parsed.scheme not in ("https", "http")
+            or not parsed.netloc
+            or parsed.username
+            or parsed.password
+            or parsed.path not in ("", "/")
+            or parsed.query
+            or parsed.fragment
+        ):
+            raise RuntimeError(f"{label} must be an origin URL without credentials, path, query, or fragment.")
+        if production and parsed.scheme != "https":
+            raise RuntimeError(f"{label} must use HTTPS in production.")
+        return f"{parsed.scheme}://{parsed.netloc}"
+
     app_url = os.environ.get("APP_URL", "").strip()
+    if production and not app_url:
+        raise RuntimeError("APP_URL is required in production to configure the browser upload CORS allowlist.")
     if app_url:
-        parsed = urlsplit(app_url)
-        if parsed.scheme not in ("https", "http") or not parsed.netloc or parsed.path not in ("", "/") or parsed.query or parsed.fragment:
-            raise RuntimeError("APP_URL for the image worker must be an origin URL without a path, query, or fragment.")
-        origins.add(f"{parsed.scheme}://{parsed.netloc}")
+        origins.add(parse_origin(app_url, "APP_URL"))
 
     extra = os.environ.get("IMAGE_WORKER_ALLOWED_ORIGINS", "")
     for value in extra.split(","):
         value = value.strip()
-        if not value:
-            continue
-        parsed = urlsplit(value)
-        if parsed.scheme not in ("https", "http") or not parsed.netloc or parsed.path not in ("", "/") or parsed.query or parsed.fragment:
-            raise RuntimeError("Each IMAGE_WORKER_ALLOWED_ORIGINS entry must be an origin URL.")
-        origins.add(f"{parsed.scheme}://{parsed.netloc}")
+        if value:
+            origins.add(parse_origin(value, "Each IMAGE_WORKER_ALLOWED_ORIGINS entry"))
 
-    if os.environ.get("APP_ENV", "").lower() != "production":
+    if not production:
         origins.add("http://localhost:3000")
     return sorted(origins)
-
 
 app.add_middleware(
     CORSMiddleware,
