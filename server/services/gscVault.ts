@@ -129,7 +129,9 @@ export async function saveGscConnection(
         Authorization: `Bearer ${kv.token}`,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify(encryptedRecord),
+      // The encrypted payload is already a string. Upstash REST appends the raw
+      // POST body as the Redis value; JSON.stringify() would store extra quote characters.
+      body: encryptedRecord,
       signal: AbortSignal.timeout(8_000),
     });
     if (!r.ok) {
@@ -163,6 +165,20 @@ export async function getGscConnection(
     const json = (await r.json()) as { result?: string | null };
     if (typeof json.result === 'string' && json.result.length > 0) {
       encryptedBlob = json.result;
+
+      // Backward compatibility: older builds JSON-stringified the ciphertext before
+      // POSTing it to Upstash, so Redis may return a JSON-quoted string such as
+      // "\\"v1:...\\"". Unwrap exactly one JSON string layer before decryption.
+      if (encryptedBlob.startsWith('"') && encryptedBlob.endsWith('"')) {
+        try {
+          const unwrapped: unknown = JSON.parse(encryptedBlob);
+          if (typeof unwrapped === 'string' && unwrapped.startsWith('v1:')) {
+            encryptedBlob = unwrapped;
+          }
+        } catch {
+          // Leave malformed values untouched; decryptSecret will reject them below.
+        }
+      }
     }
   } else {
     const map = await readLocalVaultMap();
