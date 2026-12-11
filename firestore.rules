@@ -1,0 +1,95 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isOwner(userId) && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function isValidGscConnection(data, userId) {
+      return data.keys().hasAll(['id', 'userId', 'status'])
+        && data.keys().hasOnly(['id', 'userId', 'googleEmail', 'status', 'defaultSiteUrl', 'connectedAt', 'lastSyncedAt'])
+        && data.id is string && data.id.size() > 0 && data.id.size() <= 128
+        && data.userId == userId
+        && data.status in ['not_connected', 'connected', 'reconnect_required', 'no_properties']
+        && (!('googleEmail' in data) || (data.googleEmail is string && data.googleEmail.size() <= 320))
+        && (!('defaultSiteUrl' in data) || (data.defaultSiteUrl is string && data.defaultSiteUrl.size() <= 512))
+        && (!('connectedAt' in data) || (data.connectedAt is string && data.connectedAt.size() <= 64))
+        && (!('lastSyncedAt' in data) || (data.lastSyncedAt is string && data.lastSyncedAt.size() <= 64));
+    }
+
+    function isValidGscProperty(data, userId) {
+      return data.keys().hasAll(['id', 'userId', 'siteUrl', 'permissionLevel'])
+        && data.keys().hasOnly(['id', 'userId', 'siteUrl', 'permissionLevel', 'isDefault', 'lastSyncedAt'])
+        && data.id is string && data.id.size() > 0 && data.id.size() <= 128
+        && data.userId == userId
+        && data.siteUrl is string && data.siteUrl.size() > 0 && data.siteUrl.size() <= 512
+        && data.permissionLevel is string && data.permissionLevel.size() > 0 && data.permissionLevel.size() <= 64
+        && (!('isDefault' in data) || data.isDefault is bool)
+        && (!('lastSyncedAt' in data) || (data.lastSyncedAt is string && data.lastSyncedAt.size() <= 64));
+    }
+
+    // User profile document
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow write: if isOwner(userId) && isValidId(userId);
+
+      // Non-secret Google Search Console connection metadata (tokens stay in encrypted backend vault only)
+      match /gscConnections/{connectionId} {
+        allow get: if isVerifiedOwner(userId) && isValidId(connectionId);
+        allow list: if isVerifiedOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create, update: if isVerifiedOwner(userId) && isValidId(connectionId) && isValidGscConnection(incoming(), userId);
+        allow delete: if isVerifiedOwner(userId) && isValidId(connectionId);
+      }
+
+      // Connected Google Search Console properties
+      match /gscProperties/{propertyId} {
+        allow get: if isVerifiedOwner(userId) && isValidId(propertyId);
+        allow list: if isVerifiedOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create, update: if isVerifiedOwner(userId) && isValidId(propertyId) && isValidGscProperty(incoming(), userId);
+        allow delete: if isVerifiedOwner(userId) && isValidId(propertyId);
+      }
+
+      // Reusable checklist templates
+      match /checklistTemplates/{templateId} {
+        allow get: if isOwner(userId) && isValidId(templateId);
+        allow list: if isOwner(userId);
+        allow write: if isOwner(userId) && isValidId(templateId);
+      }
+
+      // Projects and all project-specific subcollections
+      match /projects/{projectId} {
+        allow get: if isOwner(userId) && isValidId(projectId);
+        allow list: if isOwner(userId);
+        allow write: if isOwner(userId) && isValidId(projectId);
+
+        match /{subcollection}/{docId} {
+          allow get: if isOwner(userId) && isValidId(projectId) && isValidId(docId);
+          allow list: if isOwner(userId) && isValidId(projectId);
+          allow write: if isOwner(userId) && isValidId(projectId) && isValidId(docId);
+        }
+      }
+    }
+  }
+}

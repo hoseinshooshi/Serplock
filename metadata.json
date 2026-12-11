@@ -1,0 +1,8 @@
+{
+  "name": "Remix SEO Workspace",
+  "description": "An interconnected SEO operations workspace combining project management, reusable checklists, keyword research, content planning, technical audits, topical mapping, and performance tracking.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

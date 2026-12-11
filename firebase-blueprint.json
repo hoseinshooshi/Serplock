@@ -1,0 +1,377 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "SEO Workspace user profile",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID" },
+        "email": { "type": "string", "description": "User email address" },
+        "displayName": { "type": "string", "description": "User display name" },
+        "photoURL": { "type": "string", "description": "Profile picture URL" },
+        "currentProjectId": { "type": "string", "description": "Active selected project ID" },
+        "language": { "type": "string", "enum": ["en", "fa"], "description": "Active UI language" },
+        "createdAt": { "type": "string", "description": "Creation timestamp" }
+      },
+      "required": ["uid", "email"]
+    },
+    "Project": {
+      "title": "Project",
+      "description": "SEO project representing a website or property",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique identifier" },
+        "userId": { "type": "string", "description": "Owner user UID" },
+        "name": { "type": "string", "description": "Project title" },
+        "domain": { "type": "string", "description": "Target website domain" },
+        "description": { "type": "string", "description": "Project summary" },
+        "projectType": { "type": "string", "enum": ["ecommerce", "content", "local", "saas", "corporate", "custom"] },
+        "primaryMarket": { "type": "string", "description": "Target country or region" },
+        "targetLanguage": { "type": "string", "description": "Target language" },
+        "goals": { "type": "string", "description": "Main business and SEO objectives" },
+        "targetAudience": { "type": "string", "description": "Ideal customer profile" },
+        "competitors": { "type": "string", "description": "List of top competitors" },
+        "status": { "type": "string", "enum": ["active", "paused", "archived"] },
+        "startDate": { "type": "string", "description": "Start date" },
+        "reviewDate": { "type": "string", "description": "Next scheduled review date" },
+        "createdAt": { "type": "string", "description": "Creation timestamp" },
+        "updatedAt": { "type": "string", "description": "Update timestamp" }
+      },
+      "required": ["id", "userId", "name", "domain", "status"]
+    },
+    "Task": {
+      "title": "Task",
+      "description": "SEO actionable task with checklists and relationships",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique identifier" },
+        "userId": { "type": "string", "description": "Owner user UID" },
+        "projectId": { "type": "string", "description": "Linked project ID" },
+        "title": { "type": "string", "description": "Task title" },
+        "description": { "type": "string", "description": "Detailed task instructions" },
+        "category": { "type": "string", "description": "Category e.g. Technical, On-Page, Content, Linking" },
+        "relatedUrl": { "type": "string", "description": "Related website URL" },
+        "relatedKeyword": { "type": "string", "description": "Related keyword or topic cluster" },
+        "status": { "type": "string", "enum": ["Backlog", "To Do", "In Progress", "Blocked", "In Review", "Completed", "Archived"] },
+        "priority": { "type": "string", "enum": ["Low", "Medium", "High", "Critical"] },
+        "assignee": { "type": "string", "description": "Responsible team member" },
+        "startDate": { "type": "string", "description": "Start date" },
+        "dueDate": { "type": "string", "description": "Due date" },
+        "estimatedEffort": { "type": "string", "description": "Estimated hours or effort" },
+        "actualEffort": { "type": "string", "description": "Actual hours or effort" },
+        "dependencies": { "type": "string", "description": "Dependencies on other tasks" },
+        "checklist": { "type": "string", "description": "Serialized checklist items with completion states" },
+        "createdAt": { "type": "string", "description": "Creation timestamp" }
+      },
+      "required": ["id", "userId", "projectId", "title", "status", "priority"]
+    },
+    "Keyword": {
+      "title": "Keyword",
+      "description": "Keyword research entry with intent, volume, and clustering",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique identifier" },
+        "userId": { "type": "string", "description": "Owner user UID" },
+        "projectId": { "type": "string", "description": "Linked project ID" },
+        "keyword": { "type": "string", "description": "Keyword phrase" },
+        "searchIntent": { "type": "string", "enum": ["Informational", "Commercial", "Transactional", "Navigational"] },
+        "topicCluster": { "type": "string", "description": "Topic cluster group" },
+        "parentTopic": { "type": "string", "description": "Parent pillar topic" },
+        "role": { "type": "string", "enum": ["Primary", "Secondary"] },
+        "searchVolume": { "type": "number", "description": "Monthly search volume" },
+        "keywordDifficulty": { "type": "number", "description": "Difficulty score 0-100" },
+        "cpc": { "type": "number", "description": "Estimated Cost Per Click" },
+        "country": { "type": "string", "description": "Target country" },
+        "language": { "type": "string", "description": "Target language" },
+        "targetUrl": { "type": "string", "description": "Target ranking URL" },
+        "currentRankingUrl": { "type": "string", "description": "Currently ranked URL if any" },
+        "priority": { "type": "string", "enum": ["Low", "Medium", "High"] },
+        "researchStatus": { "type": "string", "enum": ["Identified", "Targeted", "Ranking", "Deprecated"] },
+        "dataSource": { "type": "string", "description": "Source of data e.g. GSC, Ahrefs, Semrush, Manual" },
+        "notes": { "type": "string", "description": "SERP observations and notes" }
+      },
+      "required": ["id", "userId", "projectId", "keyword", "searchIntent"]
+    },
+    "ContentBrief": {
+      "title": "ContentBrief",
+      "description": "Content planning brief and schedule item",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique identifier" },
+        "userId": { "type": "string", "description": "Owner user UID" },
+        "projectId": { "type": "string", "description": "Linked project ID" },
+        "title": { "type": "string", "description": "Content piece title" },
+        "contentType": { "type": "string", "description": "Article, Guide, Product Category, Landing Page" },
+        "primaryKeyword": { "type": "string", "description": "Target primary keyword" },
+        "secondaryKeywords": { "type": "string", "description": "Secondary keywords comma separated" },
+        "topicCluster": { "type": "string", "description": "Topic cluster" },
+        "searchIntent": { "type": "string", "enum": ["Informational", "Commercial", "Transactional", "Navigational"] },
+        "targetUrl": { "type": "string", "description": "Target URL" },
+        "contentAction": { "type": "string", "enum": ["Create", "Update", "Consolidate", "Redirect", "Review"] },
+        "writer": { "type": "string", "description": "Assigned writer" },
+        "reviewer": { "type": "string", "description": "Assigned reviewer" },
+        "status": { "type": "string", "enum": ["Idea", "Research", "Brief Ready", "Writing", "Editing", "Approved", "Scheduled", "Published", "Needs Update"] },
+        "priority": { "type": "string", "enum": ["Low", "Medium", "High"] },
+        "dueDate": { "type": "string", "description": "Due date" },
+        "publicationDate": { "type": "string", "description": "Publication date" },
+        "outline": { "type": "string", "description": "Headings outline H1, H2, H3" },
+        "questionsToAnswer": { "type": "string", "description": "User queries to answer" },
+        "internalLinkSuggestions": { "type": "string", "description": "Suggested internal links" },
+        "editorialNotes": { "type": "string", "description": "Guidelines and references" }
+      },
+      "required": ["id", "userId", "projectId", "title", "status"]
+    },
+    "AuditFinding": {
+      "title": "AuditFinding",
+      "description": "SEO technical or on-page audit issue",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique identifier" },
+        "userId": { "type": "string", "description": "Owner user UID" },
+        "projectId": { "type": "string", "description": "Linked project ID" },
+        "title": { "type": "string", "description": "Issue title" },
+        "category": { "type": "string", "description": "Crawlability, Indexability, Metadata, Core Web Vitals, Structured Data, etc." },
+        "severity": { "type": "string", "enum": ["Critical", "High", "Medium", "Low", "Notice"] },
+        "status": { "type": "string", "enum": ["Observed", "Suspected", "Recommended", "In Progress", "Implemented", "Verified"] },
+        "affectedUrl": { "type": "string", "description": "Affected URL" },
+        "evidence": { "type": "string", "description": "Audit proof or crawler message" },
+        "recommendedFix": { "type": "string", "description": "Recommended solution" },
+        "effort": { "type": "string", "enum": ["Low", "Medium", "High"] },
+        "verificationStatus": { "type": "string", "description": "Verification notes" },
+        "convertedTaskId": { "type": "string", "description": "Linked task ID if converted" }
+      },
+      "required": ["id", "userId", "projectId", "title", "category", "severity", "status"]
+    },
+    "PageItem": {
+      "title": "PageItem",
+      "description": "Inventory entry for an indexed or crawled website URL",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique identifier" },
+        "userId": { "type": "string", "description": "Owner user UID" },
+        "projectId": { "type": "string", "description": "Linked project ID" },
+        "url": { "type": "string", "description": "Absolute URL" },
+        "pageType": { "type": "string", "description": "Home, Product, Category, Blog Post, Landing" },
+        "httpStatus": { "type": "number", "description": "200, 301, 404, etc." },
+        "indexability": { "type": "string", "enum": ["Indexable", "Noindex", "Blocked by robots", "Canonicalized", "Unknown"] },
+        "canonicalUrl": { "type": "string", "description": "Canonical tag value" },
+        "primaryKeyword": { "type": "string", "description": "Target primary keyword" },
+        "topicCluster": { "type": "string", "description": "Cluster" },
+        "titleTag": { "type": "string", "description": "HTML page title" },
+        "metaDescription": { "type": "string", "description": "Meta description" },
+        "lastCrawled": { "type": "string", "description": "Last crawl timestamp" },
+        "inlinksCount": { "type": "number", "description": "Number of incoming internal links" },
+        "outlinksCount": { "type": "number", "description": "Number of outgoing internal links" }
+      },
+      "required": ["id", "userId", "projectId", "url"]
+    },
+    "ResearchNote": {
+      "title": "ResearchNote",
+      "description": "SEO research note, SERP study, or competitor insight",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique identifier" },
+        "userId": { "type": "string", "description": "Owner user UID" },
+        "projectId": { "type": "string", "description": "Linked project ID" },
+        "title": { "type": "string", "description": "Note title" },
+        "researchType": { "type": "string", "enum": ["Keyword Research", "SERP Analysis", "Competitor Analysis", "Technical Investigation", "Content Research", "Strategic Hypothesis", "General Note", "Meeting Note"] },
+        "summary": { "type": "string", "description": "Executive summary" },
+        "detailedNotes": { "type": "string", "description": "Full research body" },
+        "sourceUrls": { "type": "string", "description": "Reference URLs" },
+        "relatedKeywords": { "type": "string", "description": "Related keyword list" },
+        "relatedUrls": { "type": "string", "description": "Related page URLs" },
+        "decision": { "type": "string", "description": "Decision or next action" },
+        "tags": { "type": "string", "description": "Comma separated tags" },
+        "createdAt": { "type": "string", "description": "Timestamp" }
+      },
+      "required": ["id", "userId", "projectId", "title", "researchType"]
+    },
+    "Opportunity": {
+      "title": "Opportunity",
+      "description": "Identified SEO growth opportunity with business impact",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique identifier" },
+        "userId": { "type": "string", "description": "Owner user UID" },
+        "projectId": { "type": "string", "description": "Linked project ID" },
+        "title": { "type": "string", "description": "Opportunity headline" },
+        "source": { "type": "string", "description": "GSC, Competitor, Audit, Keyword, Manual" },
+        "relatedUrl": { "type": "string", "description": "Related page" },
+        "relatedKeyword": { "type": "string", "description": "Related keyword" },
+        "potentialImpact": { "type": "string", "enum": ["High", "Medium", "Low"] },
+        "confidence": { "type": "string", "enum": ["High", "Medium", "Low"] },
+        "effort": { "type": "string", "enum": ["Low", "Medium", "High"] },
+        "businessValue": { "type": "string", "description": "Expected traffic or revenue impact" },
+        "priority": { "type": "string", "enum": ["P1 - Immediate", "P2 - High", "P3 - Medium", "P4 - Backlog"] },
+        "status": { "type": "string", "enum": ["Inbox", "Investigating", "Validated", "Planned", "In Progress", "Completed", "Rejected"] },
+        "rationale": { "type": "string", "description": "Why this opportunity matters" },
+        "linkedTaskId": { "type": "string", "description": "Generated task ID" }
+      },
+      "required": ["id", "userId", "projectId", "title", "priority", "status"]
+    },
+    "InternalLink": {
+      "title": "InternalLink",
+      "description": "Internal linking mapping between source and destination URLs",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique identifier" },
+        "userId": { "type": "string", "description": "Owner user UID" },
+        "projectId": { "type": "string", "description": "Linked project ID" },
+        "sourceUrl": { "type": "string", "description": "Page where link originates" },
+        "destinationUrl": { "type": "string", "description": "Target page receiving link" },
+        "anchorText": { "type": "string", "description": "Anchor text" },
+        "linkType": { "type": "string", "enum": ["Contextual In-Content", "Navigation / Menu", "Footer", "Related Posts", "Sidebar"] },
+        "status": { "type": "string", "enum": ["Proposed", "Implemented", "Verified", "Removed"] },
+        "topicCluster": { "type": "string", "description": "Associated cluster" },
+        "reason": { "type": "string", "description": "Reason for recommendation" }
+      },
+      "required": ["id", "userId", "projectId", "sourceUrl", "destinationUrl", "anchorText", "status"]
+    },
+    "Experiment": {
+      "title": "Experiment",
+      "description": "SEO change log entry and hypothesis testing record",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique identifier" },
+        "userId": { "type": "string", "description": "Owner user UID" },
+        "projectId": { "type": "string", "description": "Linked project ID" },
+        "title": { "type": "string", "description": "Experiment or change title" },
+        "relatedUrl": { "type": "string", "description": "Affected URL" },
+        "category": { "type": "string", "description": "Title & Meta, Content Refresh, Internal Linking, Schema, Technical Speed" },
+        "hypothesis": { "type": "string", "description": "Expected outcome" },
+        "previousValue": { "type": "string", "description": "Value before change" },
+        "newValue": { "type": "string", "description": "Value after change" },
+        "implementationDate": { "type": "string", "description": "Date applied" },
+        "baselinePeriod": { "type": "string", "description": "e.g. 30 days prior" },
+        "evaluationPeriod": { "type": "string", "description": "e.g. 30 days post" },
+        "outcome": { "type": "string", "enum": ["Positive", "Neutral", "Negative", "Inconclusive", "Testing"] },
+        "metricsSummary": { "type": "string", "description": "Before vs after comparison" }
+      },
+      "required": ["id", "userId", "projectId", "title", "relatedUrl", "implementationDate"]
+    },
+    "Competitor": {
+      "title": "Competitor",
+      "description": "Competitor profile and organic gap analysis",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique identifier" },
+        "userId": { "type": "string", "description": "Owner user UID" },
+        "projectId": { "type": "string", "description": "Linked project ID" },
+        "domain": { "type": "string", "description": "Competitor domain name" },
+        "competitorType": { "type": "string", "enum": ["Direct SERP Competitor", "Industry Giant", "Niche Specialist", "Affiliate / Aggregator"] },
+        "market": { "type": "string", "description": "Target geographic market" },
+        "topRankingUrls": { "type": "string", "description": "Key competitor ranking pages" },
+        "contentGaps": { "type": "string", "description": "Identified topics they cover that we lack" },
+        "serpObservations": { "type": "string", "description": "SERP features captured" },
+        "notes": { "type": "string", "description": "Strategic notes" }
+      },
+      "required": ["id", "userId", "projectId", "domain", "competitorType"]
+    },
+    "ChecklistTemplate": {
+      "title": "ChecklistTemplate",
+      "description": "Reusable SEO checklist template",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique identifier" },
+        "userId": { "type": "string", "description": "Owner user UID" },
+        "name": { "type": "string", "description": "Template title" },
+        "category": { "type": "string", "description": "Audit, Launch, Content, Tech, Migration" },
+        "description": { "type": "string", "description": "When to apply this checklist" },
+        "items": { "type": "string", "description": "JSON serialized sections and checklist items" },
+        "isDefault": { "type": "string", "description": "Built-in flag" }
+      },
+      "required": ["id", "userId", "name", "category"]
+    },
+    "GscConnection": {
+      "title": "GscConnection",
+      "description": "Non-secret Google Search Console connection metadata per user (tokens remain exclusively in encrypted backend vault)",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "googleEmail": { "type": "string", "maxLength": 320 },
+        "status": { "type": "string", "enum": ["not_connected", "connected", "reconnect_required", "no_properties"] },
+        "defaultSiteUrl": { "type": "string", "maxLength": 512 },
+        "connectedAt": { "type": "string", "maxLength": 64 },
+        "lastSyncedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "userId", "status"]
+    },
+    "GscProperty": {
+      "title": "GscProperty",
+      "description": "Verified Google Search Console property linked to a user account",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "siteUrl": { "type": "string", "maxLength": 512 },
+        "permissionLevel": { "type": "string", "maxLength": 64 },
+        "isDefault": { "type": "boolean" },
+        "lastSyncedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "userId", "siteUrl", "permissionLevel"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "User profile document"
+    },
+    "/users/{userId}/gscConnections/{connectionId}": {
+      "schema": "GscConnection",
+      "description": "Non-secret Google Search Console connection status per user"
+    },
+    "/users/{userId}/gscProperties/{propertyId}": {
+      "schema": "GscProperty",
+      "description": "Connected Google Search Console properties owned by user"
+    },
+    "/users/{userId}/projects/{projectId}": {
+      "schema": "Project",
+      "description": "Projects managed by the user"
+    },
+    "/users/{userId}/projects/{projectId}/tasks/{taskId}": {
+      "schema": "Task",
+      "description": "Tasks associated with an SEO project"
+    },
+    "/users/{userId}/projects/{projectId}/keywords/{keywordId}": {
+      "schema": "Keyword",
+      "description": "Keyword database entries for a project"
+    },
+    "/users/{userId}/projects/{projectId}/contents/{contentId}": {
+      "schema": "ContentBrief",
+      "description": "Content planning entries and briefs for a project"
+    },
+    "/users/{userId}/projects/{projectId}/audits/{auditId}": {
+      "schema": "AuditFinding",
+      "description": "Audit findings and issues for a project"
+    },
+    "/users/{userId}/projects/{projectId}/pages/{pageId}": {
+      "schema": "PageItem",
+      "description": "Page inventory and crawled URLs for a project"
+    },
+    "/users/{userId}/projects/{projectId}/research/{researchId}": {
+      "schema": "ResearchNote",
+      "description": "Research notes and knowledge base entries for a project"
+    },
+    "/users/{userId}/projects/{projectId}/opportunities/{opportunityId}": {
+      "schema": "Opportunity",
+      "description": "Identified SEO opportunities for a project"
+    },
+    "/users/{userId}/projects/{projectId}/internalLinks/{linkId}": {
+      "schema": "InternalLink",
+      "description": "Internal links mapping for a project"
+    },
+    "/users/{userId}/projects/{projectId}/experiments/{experimentId}": {
+      "schema": "Experiment",
+      "description": "SEO experiments and change logs for a project"
+    },
+    "/users/{userId}/projects/{projectId}/competitors/{competitorId}": {
+      "schema": "Competitor",
+      "description": "Competitor research records for a project"
+    },
+    "/users/{userId}/checklistTemplates/{templateId}": {
+      "schema": "ChecklistTemplate",
+      "description": "Reusable checklist templates belonging to the user"
+    }
+  }
+}
