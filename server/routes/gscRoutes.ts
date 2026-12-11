@@ -106,8 +106,26 @@ gscRouter.get('/status', async (req, res) => {
   }
 
   const oauthConfigured = Boolean(getGoogleOAuthConfig(req));
-  const record = await getGscConnection(user.uid, req);
-  return res.json(toPublicGscStatus(record, oauthConfigured));
+  try {
+    const record = await getGscConnection(user.uid, req);
+    return res.json(toPublicGscStatus(record, oauthConfigured));
+  } catch (err) {
+    // A corrupted/legacy encrypted record must not invalidate the Firebase session.
+    // Present a recoverable GSC-only state so the user can authorize a fresh connection.
+    console.warn(
+      '[gsc] Stored credentials need reauthorization:',
+      err instanceof Error ? err.message : String(err)
+    );
+    return res.json({
+      status: 'reconnect_required',
+      oauthConfigured,
+      googleEmail: null,
+      connectedAt: null,
+      lastSyncedAt: null,
+      defaultSiteUrl: null,
+      properties: [],
+    });
+  }
 });
 
 // 2. Initiate Google OAuth 2.0 Web Server Flow
@@ -221,19 +239,26 @@ gscRouter.get('/oauth/callback', async (req, res) => {
       redirectUri: verifiedState.redirectUri || oauthConfig.redirectUri,
     });
 
-    if (!tokenRes.refresh_token) {
-      // Check if we already had one stored for this user
-      const existing = await getGscConnection(verifiedState.userId, req);
-      if (!existing?.encryptedRefreshToken) {
-        return renderCallbackResult(
-          false,
-          'Google did not return a refresh token. Please revoke prior access in Google Account permissions and reconnect.',
-          verifiedState.origin
-        );
-      }
+    // Existing credentials may be unreadable after a key mismatch or legacy data issue.
+    // Treat that GSC record as absent; a fresh refresh token can safely replace it.
+    let existing: GscConnectionSecretRecord | null = null;
+    try {
+      existing = await getGscConnection(verifiedState.userId, req);
+    } catch (readError) {
+      console.warn(
+        '[gsc] Replacing unreadable stored credentials after fresh OAuth:',
+        readError instanceof Error ? readError.message : String(readError)
+      );
     }
 
-    const existing = await getGscConnection(verifiedState.userId, req);
+    if (!tokenRes.refresh_token && !existing?.encryptedRefreshToken) {
+      return renderCallbackResult(
+        false,
+        'Google did not return a new refresh token. Revoke Serplock access in your Google Account permissions, then reconnect and approve access again.',
+        verifiedState.origin
+      );
+    }
+
     const [googleEmail, properties] = await Promise.all([
       fetchGoogleUserEmail(tokenRes.access_token),
       fetchGscSites(tokenRes.access_token).catch(() => []),
@@ -479,13 +504,22 @@ gscRouter.post('/disconnect', async (req, res) => {
     return res.status(401).json({ error: 'Authentication required', code: 'AUTH_REQUIRED' });
   }
 
-  const record = await getGscConnection(user.uid, req);
+  let record: GscConnectionSecretRecord | null = null;
+  try {
+    record = await getGscConnection(user.uid, req);
+  } catch (readError) {
+    // Disconnect must still be able to remove an unreadable encrypted record.
+    console.warn(
+      '[gsc] Removing unreadable stored credentials during disconnect:',
+      readError instanceof Error ? readError.message : String(readError)
+    );
+  }
   if (record?.encryptedRefreshToken) {
     try {
       const refresh = decryptSecret(record.encryptedRefreshToken);
       await revokeGoogleToken(refresh);
     } catch {
-      // Ignore decrypt/revoke failures during disconnect
+      // Ignore decrypt/revoke failures during disconnect; the local record is still deleted below.
     }
   }
 
