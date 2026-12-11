@@ -3,10 +3,16 @@
  * When a private Worker is configured, binaries travel directly between browser and
  * Worker using a short-lived operation ticket; the Worker shared secret never reaches the client.
  */
+import { onAuthStateChanged } from 'firebase/auth';
 import { auth } from './firebase.ts';
 
 async function getImageAuthHeaders(): Promise<Record<string, string>> {
-  const user = auth.currentUser;
+  const user = auth.currentUser || await new Promise<typeof auth.currentUser>(resolve => {
+    const unsubscribe = onAuthStateChanged(auth, currentUser => {
+      unsubscribe();
+      resolve(currentUser);
+    });
+  });
   if (!user || user.isAnonymous) {
     throw new Error('Please sign in with a registered account to use Image Processing Studio.');
   }
