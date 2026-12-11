@@ -143,7 +143,9 @@ async function callPythonWorker(
   };
 
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 120_000);
+  // Vercel's configured API function limit is 30s; fail before the platform kills the request.
+  const timeoutMs = process.env.VERCEL ? 25_000 : 120_000;
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
     const resp = await fetch(`${workerUrl}${endpoint}`, {
@@ -205,9 +207,7 @@ export async function processImageRequest(params: {
     declaredMime: params.declaredMime,
     allowedMimes,
   });
-  if (!check.ok) {
-    throw new ImageProcessingError(check.error, 400, 'INVALID_IMAGE');
-  }
+  if (!check.ok) throw new ImageProcessingError(check.error, 400, 'INVALID_IMAGE');
 
   let inputMeta: Awaited<ReturnType<ReturnType<typeof sharp>['metadata']>>;
   try {
@@ -217,116 +217,94 @@ export async function processImageRequest(params: {
   }
 
   const dimCheck = validateImageDimensions(inputMeta.width, inputMeta.height);
-  if (!dimCheck.ok) {
-    throw new ImageProcessingError(dimCheck.error, 400, 'DIMENSIONS_EXCEEDED');
-  }
+  if (!dimCheck.ok) throw new ImageProcessingError(dimCheck.error, 400, 'DIMENSIONS_EXCEEDED');
 
   const origWidth = inputMeta.width || 0;
   const origHeight = inputMeta.height || 0;
 
-    if (params.operation === 'remove-bg') {
-      const workerRes = await callPythonWorker(
-        '/api/rembg',
-        params.buffer,
-        params.originalName,
-        check.detectedMime,
-        {}
+  if (params.operation === 'remove-bg') {
+    const workerRes = await callPythonWorker(
+      '/api/rembg',
+      params.buffer,
+      params.originalName,
+      check.detectedMime,
+      {}
+    );
+    return {
+      operation: 'remove-bg',
+      adapter: 'WorkerHttpAdapter',
+      engine: workerRes.engine || 'rembg (u2net)',
+      originalFileName: params.originalName,
+      originalMime: check.detectedMime,
+      originalBytes: params.buffer.length,
+      originalWidth: origWidth,
+      originalHeight: origHeight,
+      outputMime: 'image/png',
+      outputExt: 'png',
+      outputBytes: workerRes.outputBuffer.length,
+      outputWidth: workerRes.width || origWidth,
+      outputHeight: workerRes.height || origHeight,
+      savingsPercent: calculateSavingsPercent(params.buffer.length, workerRes.outputBuffer.length),
+      hasAlpha: true,
+      outputBase64: workerRes.outputBuffer.toString('base64'),
+      processingMs: Date.now() - startedAt,
+    };
+  }
+
+  if (params.operation === 'upscale') {
+    const scale = clampUpscaleFactor(params.scale);
+    const outWidth = origWidth * scale;
+    const outHeight = origHeight * scale;
+    if (outWidth > 16_384 || outHeight > 16_384 || outWidth * outHeight > 64_000_000) {
+      throw new ImageProcessingError(
+        'Requested upscale exceeds the safe output dimensions or 64 MP output limit.',
+        400,
+        'UPSCALE_OUTPUT_TOO_LARGE'
       );
-      return {
-        operation: 'remove-bg',
-        adapter: 'WorkerHttpAdapter',
-        engine: workerRes.engine || 'rembg (u2net)',
-        originalFileName: params.originalName,
-        originalMime: check.detectedMime,
-        originalBytes: params.buffer.length,
-        originalWidth: origWidth,
-        originalHeight: origHeight,
-        outputMime: 'image/png',
-        outputExt: 'png',
-        outputBytes: workerRes.outputBuffer.length,
-        outputWidth: workerRes.width || origWidth,
-        outputHeight: workerRes.height || origHeight,
-        savingsPercent: calculateSavingsPercent(params.buffer.length, workerRes.outputBuffer.length),
-        hasAlpha: true,
-        outputBase64: workerRes.outputBuffer.toString('base64'),
-        processingMs: Date.now() - startedAt,
-      };
     }
 
-    if (params.operation === 'upscale') {
-      const scale = clampUpscaleFactor(params.scale);
-      const workerRes = await callPythonWorker(
-        '/api/upscale',
-        params.buffer,
-        params.originalName,
-        check.detectedMime,
-        { scale: String(scale) }
-      );
-      return {
-        operation: 'upscale',
-        adapter: 'WorkerHttpAdapter',
-        engine: workerRes.engine || `Real-ESRGAN (${scale}x)`,
-        originalFileName: params.originalName,
-        originalMime: check.detectedMime,
-        originalBytes: params.buffer.length,
-        originalWidth: origWidth,
-        originalHeight: origHeight,
-        outputMime: workerRes.outputMime || 'image/png',
-        outputExt: 'png',
-        outputBytes: workerRes.outputBuffer.length,
-        outputWidth: workerRes.width || origWidth * scale,
-        outputHeight: workerRes.height || origHeight * scale,
-        savingsPercent: calculateSavingsPercent(params.buffer.length, workerRes.outputBuffer.length),
-        hasAlpha: Boolean(inputMeta.hasAlpha),
-        outputBase64: workerRes.outputBuffer.toString('base64'),
-        processingMs: Date.now() - startedAt,
-      };
-    }
+    const workerRes = await callPythonWorker(
+      '/api/upscale',
+      params.buffer,
+      params.originalName,
+      check.detectedMime,
+      { scale: String(scale) }
+    );
+    return {
+      operation: 'upscale',
+      adapter: 'WorkerHttpAdapter',
+      engine: workerRes.engine || `Real-ESRGAN (${scale}x)`,
+      originalFileName: params.originalName,
+      originalMime: check.detectedMime,
+      originalBytes: params.buffer.length,
+      originalWidth: origWidth,
+      originalHeight: origHeight,
+      outputMime: workerRes.outputMime || 'image/png',
+      outputExt: 'png',
+      outputBytes: workerRes.outputBuffer.length,
+      outputWidth: workerRes.width || outWidth,
+      outputHeight: workerRes.height || outHeight,
+      savingsPercent: calculateSavingsPercent(params.buffer.length, workerRes.outputBuffer.length),
+      hasAlpha: Boolean(inputMeta.hasAlpha),
+      outputBase64: workerRes.outputBuffer.toString('base64'),
+      processingMs: Date.now() - startedAt,
+    };
+  }
 
-    // WebP Converter: use Python Pillow worker if configured, else Node Sharp adapter
-    const quality = clampWebpQuality(params.quality);
-    if (getWorkerUrl()) {
-      const workerRes = await callPythonWorker(
-        '/api/webp',
-        params.buffer,
-        params.originalName,
-        check.detectedMime,
-        { quality: String(quality) }
-      );
-      return {
-        operation: 'webp',
-        adapter: 'WorkerHttpAdapter',
-        engine: workerRes.engine || 'Pillow (WebP)',
-        originalFileName: params.originalName,
-        originalMime: check.detectedMime,
-        originalBytes: params.buffer.length,
-        originalWidth: origWidth,
-        originalHeight: origHeight,
-        outputMime: 'image/webp',
-        outputExt: 'webp',
-        outputBytes: workerRes.outputBuffer.length,
-        outputWidth: workerRes.width || origWidth,
-        outputHeight: workerRes.height || origHeight,
-        savingsPercent: calculateSavingsPercent(params.buffer.length, workerRes.outputBuffer.length),
-        hasAlpha: Boolean(inputMeta.hasAlpha),
-        outputBase64: workerRes.outputBuffer.toString('base64'),
-        processingMs: Date.now() - startedAt,
-      };
-    }
-
-    const { data: outputBuffer, info } = await sharp(params.buffer)
-      .rotate()
-      .webp({
-        quality,
-        alphaQuality: 100,
-        effort: 4,
-      })
-      .toBuffer({ resolveWithObject: true });
-
+  // WebP uses the private worker when configured, otherwise the built-in Sharp/libwebp adapter.
+  const quality = clampWebpQuality(params.quality);
+  if (getWorkerUrl()) {
+    const workerRes = await callPythonWorker(
+      '/api/webp',
+      params.buffer,
+      params.originalName,
+      check.detectedMime,
+      { quality: String(quality) }
+    );
     return {
       operation: 'webp',
-      adapter: 'LocalSharpWebpAdapter',
-      engine: 'Sharp / libwebp (Pillow-compatible API)',
+      adapter: 'WorkerHttpAdapter',
+      engine: workerRes.engine || 'Pillow (WebP)',
       originalFileName: params.originalName,
       originalMime: check.detectedMime,
       originalBytes: params.buffer.length,
@@ -334,12 +312,42 @@ export async function processImageRequest(params: {
       originalHeight: origHeight,
       outputMime: 'image/webp',
       outputExt: 'webp',
-      outputBytes: outputBuffer.length,
-      outputWidth: info.width || origWidth,
-      outputHeight: info.height || origHeight,
-      savingsPercent: calculateSavingsPercent(params.buffer.length, outputBuffer.length),
+      outputBytes: workerRes.outputBuffer.length,
+      outputWidth: workerRes.width || origWidth,
+      outputHeight: workerRes.height || origHeight,
+      savingsPercent: calculateSavingsPercent(params.buffer.length, workerRes.outputBuffer.length),
       hasAlpha: Boolean(inputMeta.hasAlpha),
-      outputBase64: outputBuffer.toString('base64'),
+      outputBase64: workerRes.outputBuffer.toString('base64'),
       processingMs: Date.now() - startedAt,
     };
+  }
+
+  const { data: outputBuffer, info } = await sharp(params.buffer)
+    .rotate()
+    .webp({
+      quality,
+      alphaQuality: 100,
+      effort: 4,
+    })
+    .toBuffer({ resolveWithObject: true });
+
+  return {
+    operation: 'webp',
+    adapter: 'LocalSharpWebpAdapter',
+    engine: 'Sharp / libwebp',
+    originalFileName: params.originalName,
+    originalMime: check.detectedMime,
+    originalBytes: params.buffer.length,
+    originalWidth: origWidth,
+    originalHeight: origHeight,
+    outputMime: 'image/webp',
+    outputExt: 'webp',
+    outputBytes: outputBuffer.length,
+    outputWidth: info.width || origWidth,
+    outputHeight: info.height || origHeight,
+    savingsPercent: calculateSavingsPercent(params.buffer.length, outputBuffer.length),
+    hasAlpha: Boolean(inputMeta.hasAlpha),
+    outputBase64: outputBuffer.toString('base64'),
+    processingMs: Date.now() - startedAt,
+  };
 }
