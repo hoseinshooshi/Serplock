@@ -193,8 +193,8 @@ gscRouter.get('/oauth/callback', async (req, res) => {
   if (errorParam) {
     return renderCallbackResult(false, `Google authorization declined: ${errorParam}`);
   }
-  if (!code || !state) {
-    return renderCallbackResult(false, 'Missing OAuth authorization code or state parameter.');
+  if (!code || !state || code.length > 4096 || state.length > 4096) {
+    return renderCallbackResult(false, 'Missing or invalid OAuth authorization code or state parameter.');
   }
 
   try {
@@ -366,8 +366,13 @@ gscRouter.post('/analytics', async (req, res) => {
   if (typeof siteUrl !== 'string' || !siteUrl.trim()) {
     return res.status(400).json({ error: 'siteUrl is required' });
   }
-  if (typeof startDate !== 'string' || typeof endDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(startDate) || !/^\d{4}-\d{2}-\d{2}$/.test(endDate)) {
-    return res.status(400).json({ error: 'Valid YYYY-MM-DD startDate and endDate are required' });
+  const isValidIsoDate = (value: unknown): value is string => {
+    if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+    const parsed = new Date(`${value}T00:00:00.000Z`);
+    return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+  };
+  if (!isValidIsoDate(startDate) || !isValidIsoDate(endDate) || endDate < startDate) {
+    return res.status(400).json({ error: 'A valid date range is required; use YYYY-MM-DD and ensure endDate is not before startDate.' });
   }
 
   try {
@@ -376,8 +381,13 @@ gscRouter.post('/analytics', async (req, res) => {
       return res.status(403).json({ error: 'Selected property is not verified under your connected Google account.' });
     }
 
-    const safeLimit = Math.min(1000, Math.max(10, Number(rowLimit) || 100));
-    const safeStartRow = Math.max(0, Number(startRow) || 0);
+    const requestedLimit = Number(rowLimit);
+    const requestedStartRow = Number(startRow);
+    const safeLimit = Math.min(1000, Math.max(1, Number.isFinite(requestedLimit) ? Math.floor(requestedLimit) : 100));
+    const safeStartRow = Math.min(
+      25_000,
+      Math.max(0, Number.isFinite(requestedStartRow) ? Math.floor(requestedStartRow) : 0)
+    );
 
     // Fetch site-wide totals without dimension filtering + daily trend + dimension breakdowns in parallel
     const [totalsRes, dailyRes, queriesRes, pagesRes, countriesRes, devicesRes, appearanceRes] = await Promise.all([
