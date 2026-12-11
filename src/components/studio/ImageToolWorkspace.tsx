@@ -160,12 +160,15 @@ export const ImageToolWorkspace: React.FC<ImageToolWorkspaceProps> = ({
         scale: operation === 'upscale' ? upscaleFactor : undefined,
       });
 
-      const byteChars = atob(result.outputBase64);
-      const byteNums = new Array(byteChars.length);
-      for (let i = 0; i < byteChars.length; i++) {
-        byteNums[i] = byteChars.charCodeAt(i);
-      }
-      const blob = new Blob([new Uint8Array(byteNums)], { type: result.outputMime });
+      const blob = result.outputBlob || (() => {
+        if (!result.outputBase64) {
+          throw new Error('The image processor returned no downloadable output.');
+        }
+        const byteChars = atob(result.outputBase64);
+        const byteNums = new Uint8Array(byteChars.length);
+        for (let i = 0; i < byteChars.length; i++) byteNums[i] = byteChars.charCodeAt(i);
+        return new Blob([byteNums], { type: result.outputMime });
+      })();
       const outputUrl = URL.createObjectURL(blob);
 
       setItems(prev =>
