@@ -29,7 +29,7 @@ Configure these in `.env` locally and in **Vercel Project Settings → Environme
 | `GOOGLE_CLIENT_ID` | For GSC | Google Cloud OAuth 2.0 Web Client ID |
 | `GOOGLE_CLIENT_SECRET` | For GSC | Google Cloud OAuth 2.0 Web Client Secret (server-only) |
 | `GOOGLE_REDIRECT_URI` | Optional | Explicit OAuth callback URL (`${APP_URL}/api/gsc/oauth/callback`) |
-| `TOKEN_ENCRYPTION_KEY` | **Required in Prod** | 64-char hex or passphrase used for AES-256-GCM token encryption & HMAC state |
+| `TOKEN_ENCRYPTION_KEY` | **Required in Prod** | Exactly 64 hexadecimal characters (32 bytes) used for AES-256-GCM token encryption & HMAC state |
 | `KV_REST_API_URL` / `UPSTASH_REDIS_REST_URL` | **Required in Prod** | Persistent Redis REST endpoint for GSC encrypted vault storage; production startup fails without it |
 | `KV_REST_API_TOKEN` / `UPSTASH_REDIS_REST_TOKEN` | **Required in Prod** | Auth token for Vercel KV / Upstash Redis |
 | `IMAGE_WORKER_URL` | For image tools | HTTPS base URL of the deployed Python FastAPI worker (`worker/`) |
@@ -91,10 +91,10 @@ docker run -p 8080:8080 -e APP_ENV=production -e APP_URL=https://your-domain.exa
 ```
 
 Recommended cloud hosts:
-- **Google Cloud Run**: `gcloud run deploy seo-image-worker --source ./worker --memory 4Gi --cpu 2 --timeout 300`
+- **Google Cloud Run**: `gcloud run deploy seo-image-worker --source ./worker --memory 4Gi --cpu 2 --timeout 300 --allow-unauthenticated --set-env-vars APP_ENV=production,APP_URL=https://your-domain.example,MAX_CONCURRENT_INFERENCES=1` (add `IMAGE_WORKER_SECRET` through Secret Manager; do not place a production secret in shell history or source control).
 - **Railway / Fly.io / Render**: Deploy directly from `worker/Dockerfile` with `>= 2–4 GB RAM` (needed for ONNX & PyTorch models).
 
-Once deployed, set `IMAGE_WORKER_URL=https://your-worker-url` and the identical `IMAGE_WORKER_SECRET` in Vercel environment variables. Set `APP_URL` and `APP_ENV=production` on the Worker service; add approved Preview origins to `IMAGE_WORKER_ALLOWED_ORIGINS`. Production accepts HTTPS worker URLs only. The worker enforces a 15 MB input cap, 36 MP input cap, 64 MP / 16,384 px output cap, 128 MB output cap, and a default of one inference at a time.
+For Cloud Run direct browser uploads, the service must be publicly reachable at the platform ingress layer (`--allow-unauthenticated`); the FastAPI image endpoints still require a valid 120-second operation-scoped HMAC ticket or the server-only shared secret. The health endpoint is intentionally public. Do not treat platform-level public ingress as endpoint-level authorization. Once deployed, set `IMAGE_WORKER_URL=https://your-worker-url` and the identical `IMAGE_WORKER_SECRET` in Vercel environment variables. Set `APP_URL` and `APP_ENV=production` on the Worker service; add approved Preview origins to `IMAGE_WORKER_ALLOWED_ORIGINS`. Production accepts HTTPS worker URLs only. The worker enforces a 15 MB input cap, 36 MP input cap, 64 MP / 16,384 px output cap, 128 MB output cap, and a default of one inference at a time.
 
 ---
 
