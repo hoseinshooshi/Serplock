@@ -8,7 +8,7 @@ import { auth } from './firebase.ts';
 
 async function getImageAuthHeaders(): Promise<Record<string, string>> {
   const user = auth.currentUser || await new Promise<typeof auth.currentUser>(resolve => {
-    let unsubscribe = () => undefined;
+    let unsubscribe: () => void = () => {};
     unsubscribe = onAuthStateChanged(auth, currentUser => {
       unsubscribe();
       resolve(currentUser);
