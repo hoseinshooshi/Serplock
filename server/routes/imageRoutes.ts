@@ -1,6 +1,6 @@
 /**
  * Image Processing Studio Backend Routes (/api/image/*)
- * Handles file validation, temp artifact cleanup, adapter routing, and job status.
+ * Enforces Firebase authentication before upload parsing and routes synchronous image processing.
  */
 import express from 'express';
 import multer from 'multer';
