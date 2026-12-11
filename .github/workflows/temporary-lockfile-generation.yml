@@ -1,0 +1,35 @@
+name: Temporary Bun lockfile generation
+
+on:
+  push:
+    branches:
+      - fix/firebase-admin-13-10-0
+
+permissions:
+  contents: read
+
+jobs:
+  regenerate-and-verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - name: Regenerate lockfile
+        run: bun install
+      - name: Verify Firebase Admin dependency
+        run: |
+          bun -e 'const p = await Bun.file("node_modules/firebase-admin/package.json").json(); console.log("firebase-admin:", p.version); console.log("jwks-rsa range:", p.dependencies["jwks-rsa"]); if (p.version !== "13.10.0" || !p.dependencies["jwks-rsa"]?.startsWith("^3.")) process.exit(1)'
+      - name: TypeScript check
+        run: bun run lint
+      - name: Production build
+        run: bun run build
+      - name: Upload generated lockfile
+        uses: actions/upload-artifact@v4
+        with:
+          name: bun-lock-firebase-admin-13-10-0
+          path: bun.lock
+          if-no-files-found: error
