@@ -8,6 +8,7 @@
 import sharp from 'sharp';
 import {
   ALLOWED_IMAGE_MIME_TYPES,
+  MAX_IMAGE_FILE_BYTES,
   calculateSavingsPercent,
   clampUpscaleFactor,
   clampWebpQuality,
@@ -82,8 +83,11 @@ export function getWorkerUrl(): string | null {
 
 export function getCapabilitiesStatus() {
   const workerUrl = getWorkerUrl();
+  const serverless = process.env.VERCEL === '1' || process.env.VERCEL === 'true';
   return {
     workerConfigured: Boolean(workerUrl),
+    serverless,
+    maxUploadBytes: serverless ? 4 * 1024 * 1024 : MAX_IMAGE_FILE_BYTES,
     tools: {
       'remove-bg': {
         engine: 'rembg (danielgatis/rembg)',
@@ -330,6 +334,15 @@ export async function processImageRequest(params: {
       effort: 4,
     })
     .toBuffer({ resolveWithObject: true });
+
+  // Vercel function responses have a 4.5 MB payload ceiling; JSON base64 expands binary data.
+  if (process.env.VERCEL && outputBuffer.length > 2_900_000) {
+    throw new ImageProcessingError(
+      'The WebP output is too large to return through a Vercel Function. Configure IMAGE_WORKER_URL for direct browser-to-worker processing.',
+      413,
+      'OUTPUT_TOO_LARGE_USE_WORKER'
+    );
+  }
 
   return {
     operation: 'webp',
