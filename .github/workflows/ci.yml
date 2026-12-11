@@ -26,7 +26,7 @@ jobs:
           bun-version: latest
 
       - name: Install dependencies
-        run: bun install --frozen-lockfile
+        run: bun install
 
       - name: TypeScript check
         run: bun run lint
@@ -44,3 +44,10 @@ jobs:
 
       - name: Unit tests
         run: bunx tsx --test server/services/crypto.test.ts server/services/imageValidation.test.ts src/utils/gscHelpers.test.ts
+
+      - name: Upload generated lockfile
+        uses: actions/upload-artifact@v4
+        with:
+          name: bun-lock-firebase-admin-13-10-0
+          path: bun.lock
+          if-no-files-found: error
