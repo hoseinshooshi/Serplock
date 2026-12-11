@@ -3,11 +3,11 @@
  * When a private Worker is configured, binaries travel directly between browser and
  * Worker using a short-lived operation ticket; the Worker shared secret never reaches the client.
  */
-import { onAuthStateChanged } from 'firebase/auth';
+import { onAuthStateChanged, type User } from 'firebase/auth';
 import { auth } from './firebase.ts';
 
 async function getImageAuthHeaders(): Promise<Record<string, string>> {
-  const user = auth.currentUser || await new Promise<typeof auth.currentUser>(resolve => {
+  const user = auth.currentUser || await new Promise<User | null>(resolve => {
     let unsubscribe: () => void = () => {};
     unsubscribe = onAuthStateChanged(auth, currentUser => {
       unsubscribe();
