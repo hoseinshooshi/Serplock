@@ -34,8 +34,9 @@ export function getGoogleOAuthConfig(req?: Request): GoogleOAuthConfig | null {
     return { clientId, clientSecret, redirectUri: `${appUrl}/api/gsc/oauth/callback` };
   }
 
-  if (req) {
-    const proto = (req.headers['x-forwarded-proto'] as string)?.split(',')[0]?.trim() || req.protocol || 'https';
+  // Never derive an OAuth redirect URI from Host / forwarded headers in production.
+  if (req && process.env.NODE_ENV !== 'production') {
+    const proto = (req.headers['x-forwarded-proto'] as string)?.split(',')[0]?.trim() || req.protocol || 'http';
     const host = (req.headers['x-forwarded-host'] as string)?.split(',')[0]?.trim() || req.get('host');
     if (host) {
       return { clientId, clientSecret, redirectUri: `${proto}://${host}/api/gsc/oauth/callback` };
