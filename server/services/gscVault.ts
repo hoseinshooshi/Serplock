@@ -127,7 +127,7 @@ export async function saveGscConnection(
       method: 'POST',
       headers: {
         Authorization: `Bearer ${kv.token}`,
-        'Content-Type': 'application/json',
+        'Content-Type': 'text/plain; charset=utf-8',
       },
       // The encrypted payload is already a string. Upstash REST appends the raw
       // POST body as the Redis value; JSON.stringify() would store extra quote characters.
