@@ -98,6 +98,9 @@ export function verifySignedOAuthState(
   expectedNonce?: string,
   explicitKey?: string
 ): OAuthStatePayload {
+  if (state.length > 4096) {
+    throw new Error('OAuth state parameter is too large');
+  }
   const parts = state.split('.');
   if (parts.length !== 2) {
     throw new Error('Malformed OAuth state parameter');
@@ -141,7 +144,12 @@ export function verifySignedOAuthState(
   if (now > parsed.exp) {
     throw new Error('OAuth state has expired');
   }
-  if (parsed.nonce !== expectedNonce) {
+  const nonceBuffer = Buffer.from(parsed.nonce, 'utf8');
+  const expectedNonceBuffer = Buffer.from(expectedNonce, 'utf8');
+  if (
+    nonceBuffer.length !== expectedNonceBuffer.length ||
+    !crypto.timingSafeEqual(nonceBuffer, expectedNonceBuffer)
+  ) {
     throw new Error('OAuth state CSRF nonce mismatch');
   }
   return parsed;
