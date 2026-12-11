@@ -16,9 +16,9 @@ import time
 import warnings
 from urllib.parse import urlsplit
 
-from fastapi import FastAPI, File, Form, Header, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, Header, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import Response
+from fastapi.responses import JSONResponse, Response
 from PIL import Image
 
 from processors.pillow_webp_processor import convert_image_to_webp
@@ -45,7 +45,15 @@ except ValueError as exc:
 if not 1 <= MAX_CONCURRENT_INFERENCES <= 2:
     raise RuntimeError("MAX_CONCURRENT_INFERENCES must be 1 or 2.")
 
+try:
+    MAX_IN_FLIGHT_REQUESTS = int(os.environ.get("MAX_IN_FLIGHT_REQUESTS", "2"))
+except ValueError as exc:
+    raise RuntimeError("MAX_IN_FLIGHT_REQUESTS must be an integer.") from exc
+if not 1 <= MAX_IN_FLIGHT_REQUESTS <= 4:
+    raise RuntimeError("MAX_IN_FLIGHT_REQUESTS must be between 1 and 4.")
+
 INFERENCE_SEMAPHORE = asyncio.Semaphore(MAX_CONCURRENT_INFERENCES)
+active_image_requests = 0
 Image.MAX_IMAGE_PIXELS = MAX_INPUT_PIXELS
 warnings.simplefilter("error", Image.DecompressionBombWarning)
 
@@ -84,6 +92,27 @@ app.add_middleware(
     allow_headers=["Content-Type", "X-Worker-Ticket", "X-Worker-Secret"],
     expose_headers=["X-Image-Engine", "X-Image-Has-Alpha", "X-Image-Processing-Ms"],
 )
+
+
+@app.middleware("http")
+async def limit_in_flight_image_requests(request: Request, call_next):
+    global active_image_requests
+    if request.method != "POST" or not request.url.path.startswith("/api/"):
+        return await call_next(request)
+
+    # Reject excess requests before FastAPI parses and buffers multipart uploads.
+    if active_image_requests >= MAX_IN_FLIGHT_REQUESTS:
+        return JSONResponse(
+            status_code=429,
+            content={"detail": "Image worker is busy. Retry this request shortly."},
+            headers={"Retry-After": "5", "Cache-Control": "no-store"},
+        )
+
+    active_image_requests += 1
+    try:
+        return await call_next(request)
+    finally:
+        active_image_requests -= 1
 
 
 def _ticket_signing_key() -> bytes:
@@ -212,6 +241,7 @@ def health():
         "ok": True,
         "engines": ["rembg", "Real-ESRGAN", "Pillow"],
         "maxConcurrentInferences": MAX_CONCURRENT_INFERENCES,
+        "maxInFlightRequests": MAX_IN_FLIGHT_REQUESTS,
     }
 
 
