@@ -31,6 +31,14 @@ jobs:
       - name: TypeScript check
         run: bun run lint
 
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Python worker syntax
+        run: python -m compileall -q worker
+
       - name: Production build
         run: bun run build
 
