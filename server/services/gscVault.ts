@@ -74,21 +74,19 @@ async function readLocalVaultMap(): Promise<Record<string, string>> {
   try {
     const raw = await fs.readFile(VAULT_FILE, 'utf8');
     const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === 'object' ? (parsed as Record<string, string>) : {};
-  } catch {
-    return {};
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw new Error('Local GSC vault has an invalid data format.');
+    }
+    return parsed as Record<string, string>;
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return {};
+    throw err;
   }
 }
 
 async function writeLocalVaultMap(map: Record<string, string>): Promise<void> {
-  try {
-    await fs.mkdir(path.dirname(VAULT_FILE), { recursive: true });
-    await fs.writeFile(VAULT_FILE, JSON.stringify(map, null, 2), { mode: 0o600 });
-  } catch (err) {
-    // Read-only serverless filesystems (e.g. Vercel /var/task) may reject disk writes;
-    // the encrypted HttpOnly cookie & KV layers handle persistence there.
-    console.warn('[gscVault] Local file write skipped:', err instanceof Error ? err.message : String(err));
-  }
+  await fs.mkdir(path.dirname(VAULT_FILE), { recursive: true });
+  await fs.writeFile(VAULT_FILE, JSON.stringify(map, null, 2), { mode: 0o600 });
 }
 
 export function parseCookies(cookieHeader?: string): Record<string, string> {
@@ -108,15 +106,6 @@ export function parseCookies(cookieHeader?: string): Record<string, string> {
     }
   }
   return out;
-}
-
-export function setVaultSessionCookie(res: Response, encryptedBlob: string): void {
-  const encoded = encodeURIComponent(encryptedBlob);
-  // Embedded iframe-safe cookie attributes
-  res.append(
-    'Set-Cookie',
-    `${GSC_VAULT_COOKIE_NAME}=${encoded}; Path=/; HttpOnly; Secure; SameSite=None; Partitioned; Max-Age=${30 * 24 * 3600}`
-  );
 }
 
 export function clearVaultSessionCookie(res: Response): void {
@@ -141,6 +130,7 @@ export async function saveGscConnection(
         'Content-Type': 'application/json',
       },
       body: JSON.stringify(encryptedRecord),
+      signal: AbortSignal.timeout(8_000),
     });
     if (!r.ok) {
       throw new Error(`Failed to persist encrypted GSC connection to KV (${r.status})`);
