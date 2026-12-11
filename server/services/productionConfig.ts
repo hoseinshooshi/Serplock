@@ -74,6 +74,9 @@ export function assertProductionConfig(): void {
   if (Boolean(workerUrlValue) !== Boolean(workerSecret)) {
     throw new Error('IMAGE_WORKER_URL and IMAGE_WORKER_SECRET must be configured together.');
   }
+  if (workerSecret && workerSecret.length < 32) {
+    throw new Error('IMAGE_WORKER_SECRET must be at least 32 characters long.');
+  }
   if (workerUrlValue) {
     let workerUrl: URL;
     try {
