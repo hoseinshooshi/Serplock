@@ -1,6 +1,15 @@
 /**
- * Frontend API Client for Image Processing Studio (/api/image/*)
+ * Frontend API Client for authenticated Image Processing Studio (/api/image/*)
  */
+import { auth } from './firebase.ts';
+
+async function getImageAuthHeaders(): Promise<Record<string, string>> {
+  const user = auth.currentUser;
+  if (!user || user.isAnonymous) {
+    throw new Error('Please sign in with a registered account to use Image Processing Studio.');
+  }
+  return { Authorization: `Bearer ${await user.getIdToken()}` };
+}
 
 export type ImageStudioOperation = 'remove-bg' | 'upscale' | 'webp';
 
@@ -39,7 +48,8 @@ export interface ImageClientError extends Error {
 }
 
 export async function fetchImageStudioCapabilities(): Promise<ImageCapabilitiesResponse> {
-  const resp = await fetch('/api/image/capabilities');
+  const headers = await getImageAuthHeaders();
+  const resp = await fetch('/api/image/capabilities', { headers, cache: 'no-store' });
   if (!resp.ok) {
     throw new Error('Failed to load Image Studio capabilities');
   }
@@ -68,8 +78,10 @@ export async function processImageWithStudio(params: {
       ? '/api/image/upscale'
       : '/api/image/webp';
 
+  const headers = await getImageAuthHeaders();
   const resp = await fetch(endpoint, {
     method: 'POST',
+    headers,
     body: formData,
   });
 
