@@ -1,10 +1,7 @@
 /**
  * Encrypted server-side GSC OAuth credential & property store.
- * Refresh tokens are always encrypted via AES-256-GCM before storage.
- * Supports:
- *  1) Upstash Redis / Vercel KV (when KV_REST_API_URL or UPSTASH_REDIS_REST_URL is configured)
- *  2) Local encrypted file store (.data/gsc_vault.json) in persistent Node runtimes
- *  3) Encrypted HttpOnly cookie fallback for stateless serverless deployments without external KV
+ * Production uses Redis as the only persistence layer. The encrypted local file
+ * fallback exists for local development only; secrets are never placed in cookies.
  */
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -51,9 +48,22 @@ function getKvConfig(): { url: string; token: string } | null {
   const url = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
   const token = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
   if (url && token) {
+    const parsed = new URL(url);
+    if (parsed.protocol !== 'https:' && process.env.NODE_ENV === 'production') {
+      throw new Error('Redis REST endpoint must use HTTPS in production.');
+    }
     return { url: url.replace(/\/+$/, ''), token };
   }
   return null;
+}
+
+function requireProductionKv(kv: { url: string; token: string } | null) {
+  if (process.env.NODE_ENV === 'production' && !kv) {
+    throw new Error(
+      'Persistent GSC storage is not configured. Set KV_REST_API_URL and KV_REST_API_TOKEN (or the UPSTASH_REDIS_REST_* equivalents).'
+    );
+  }
+  return kv;
 }
 
 function kvKey(userId: string): string {
@@ -121,7 +131,7 @@ export async function saveGscConnection(
   res?: Response
 ): Promise<void> {
   const encryptedRecord = encryptSecret(JSON.stringify(record));
-  const kv = getKvConfig();
+  const kv = requireProductionKv(getKvConfig());
 
   if (kv) {
     const r = await fetch(`${kv.url}/set/${encodeURIComponent(kvKey(record.userId))}`, {
@@ -141,45 +151,32 @@ export async function saveGscConnection(
     await writeLocalVaultMap(map);
   }
 
-  if (res) {
-    setVaultSessionCookie(res, encryptedRecord);
-  }
+  // Remove any legacy cookie from earlier builds. The encrypted token is Redis-only in production.
+  if (res) clearVaultSessionCookie(res);
 }
 
 export async function getGscConnection(
   userId: string,
-  req?: Request
+  _req?: Request
 ): Promise<GscConnectionSecretRecord | null> {
-  const kv = getKvConfig();
+  const kv = requireProductionKv(getKvConfig());
   let encryptedBlob: string | null = null;
 
   if (kv) {
-    try {
-      const r = await fetch(`${kv.url}/get/${encodeURIComponent(kvKey(userId))}`, {
-        headers: { Authorization: `Bearer ${kv.token}` },
-      });
-      if (r.ok) {
-        const json = (await r.json()) as { result?: string | null };
-        if (typeof json.result === 'string' && json.result.length > 0) {
-          encryptedBlob = json.result;
-        }
-      }
-    } catch (err) {
-      console.warn('[gscVault] KV read error:', err);
+    const r = await fetch(`${kv.url}/get/${encodeURIComponent(kvKey(userId))}`, {
+      headers: { Authorization: `Bearer ${kv.token}` },
+      signal: AbortSignal.timeout(8_000),
+    });
+    if (!r.ok) {
+      throw new Error(`Failed to read encrypted GSC connection from Redis (${r.status}).`);
+    }
+    const json = (await r.json()) as { result?: string | null };
+    if (typeof json.result === 'string' && json.result.length > 0) {
+      encryptedBlob = json.result;
     }
   } else {
     const map = await readLocalVaultMap();
-    if (map[userId]) {
-      encryptedBlob = map[userId];
-    }
-  }
-
-  // Fallback to encrypted HttpOnly cookie (strictly bound to userId!)
-  if (!encryptedBlob && req) {
-    const cookies = parseCookies(req.headers.cookie);
-    if (cookies[GSC_VAULT_COOKIE_NAME]) {
-      encryptedBlob = cookies[GSC_VAULT_COOKIE_NAME];
-    }
+    if (map[userId]) encryptedBlob = map[userId];
   }
 
   if (!encryptedBlob) return null;
@@ -197,12 +194,14 @@ export async function getGscConnection(
 }
 
 export async function deleteGscConnection(userId: string, res?: Response): Promise<void> {
-  const kv = getKvConfig();
+  const kv = requireProductionKv(getKvConfig());
   if (kv) {
-    await fetch(`${kv.url}/del/${encodeURIComponent(kvKey(userId))}`, {
+    const response = await fetch(`${kv.url}/del/${encodeURIComponent(kvKey(userId))}`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${kv.token}` },
-    }).catch(() => undefined);
+      signal: AbortSignal.timeout(8_000),
+    });
+    if (!response.ok) throw new Error(`Failed to delete GSC connection from Redis (${response.status}).`);
   } else {
     const map = await readLocalVaultMap();
     if (map[userId]) {
