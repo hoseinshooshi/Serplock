@@ -8,23 +8,35 @@ let ephemeralFallbackKey: Buffer | null = null;
 
 function getEncryptionKey(explicitKey?: string): Buffer {
   const raw = (explicitKey ?? process.env.TOKEN_ENCRYPTION_KEY ?? '').trim();
+
+  if (/^[0-9a-fA-F]{64}$/.test(raw)) {
+    return Buffer.from(raw, 'hex');
+  }
+
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error(
+      'TOKEN_ENCRYPTION_KEY must be configured in production as exactly 64 hexadecimal characters (32 bytes).'
+    );
+  }
+
   if (raw) {
-    if (/^[0-9a-fA-F]{64}$/.test(raw)) {
-      return Buffer.from(raw, 'hex');
-    }
+    // Passphrases are accepted only in local development/test environments.
     return crypto.createHash('sha256').update(raw, 'utf8').digest();
   }
 
-  // Ephemeral in-memory key for local preview when TOKEN_ENCRYPTION_KEY is not yet configured.
+  // A process-local fallback is useful for local previews only. It is never allowed in production.
   if (!ephemeralFallbackKey) {
     ephemeralFallbackKey = crypto.randomBytes(32);
-    if (process.env.NODE_ENV === 'production') {
-      console.warn(
-        '[security] TOKEN_ENCRYPTION_KEY is not set. Using ephemeral in-memory key; encrypted tokens will not survive restarts.'
-      );
-    }
   }
   return ephemeralFallbackKey;
+}
+
+function getOAuthStateSigningKey(explicitKey?: string): Buffer {
+  // Domain-separate the HMAC key from the AES-GCM encryption key.
+  return crypto
+    .createHmac('sha256', getEncryptionKey(explicitKey))
+    .update('serplock:oauth-state:hmac:v1')
+    .digest();
 }
 
 export function encryptSecret(plaintext: string, explicitKey?: string): string {
@@ -67,7 +79,7 @@ export function createSignedOAuthState(
   ttlMs: number = 10 * 60 * 1000,
   explicitKey?: string
 ): { state: string; nonce: string } {
-  const key = getEncryptionKey(explicitKey);
+  const key = getOAuthStateSigningKey(explicitKey);
   const nonce = crypto.randomBytes(16).toString('hex');
   const now = Date.now();
   const fullPayload: OAuthStatePayload = {
@@ -91,7 +103,7 @@ export function verifySignedOAuthState(
     throw new Error('Malformed OAuth state parameter');
   }
   const [encoded, sig] = parts;
-  const key = getEncryptionKey(explicitKey);
+  const key = getOAuthStateSigningKey(explicitKey);
   const expectedSig = crypto.createHmac('sha256', key).update(encoded).digest('base64url');
 
   const sigBuf = Buffer.from(sig, 'utf8');
@@ -100,14 +112,36 @@ export function verifySignedOAuthState(
     throw new Error('Invalid OAuth state signature');
   }
 
-  const parsed = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8')) as OAuthStatePayload;
-  if (!parsed.userId || !parsed.nonce || typeof parsed.exp !== 'number') {
+  if (!expectedNonce) {
+    throw new Error('OAuth state nonce cookie is missing');
+  }
+
+  let parsed: OAuthStatePayload;
+  try {
+    parsed = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8')) as OAuthStatePayload;
+  } catch {
+    throw new Error('Malformed OAuth state payload');
+  }
+
+  if (
+    !parsed.userId ||
+    !parsed.nonce ||
+    typeof parsed.iat !== 'number' ||
+    typeof parsed.exp !== 'number' ||
+    !parsed.redirectUri ||
+    !parsed.origin
+  ) {
     throw new Error('Incomplete OAuth state payload');
   }
-  if (Date.now() > parsed.exp) {
+
+  const now = Date.now();
+  if (parsed.iat > now + 30_000 || parsed.exp <= parsed.iat || parsed.exp - parsed.iat > 10 * 60 * 1000) {
+    throw new Error('Invalid OAuth state lifetime');
+  }
+  if (now > parsed.exp) {
     throw new Error('OAuth state has expired');
   }
-  if (expectedNonce && parsed.nonce !== expectedNonce) {
+  if (parsed.nonce !== expectedNonce) {
     throw new Error('OAuth state CSRF nonce mismatch');
   }
   return parsed;
