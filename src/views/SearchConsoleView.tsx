@@ -87,13 +87,43 @@ export const SearchConsoleView: React.FC = () => {
           res.pages.length > 0;
         setUiStatus(hasAnyData ? 'connected' : 'no_data');
       } catch (err) {
-        const code = (err as Error & { code?: string }).code;
-        if (code === 'RECONNECT_REQUIRED') {
+        const typedError = err as Error & { code?: string; status?: number };
+        const rawErrorMessage = err instanceof Error ? err.message : 'Failed to load Search Analytics.';
+        const isPropertyPermissionError =
+          typedError.status === 403 &&
+          /does not have sufficient permission|insufficient permission|permission for site/i.test(rawErrorMessage);
+
+        if (typedError.code === 'RECONNECT_REQUIRED') {
           setUiStatus('reconnect_required');
         } else {
           setUiStatus('sync_failed');
         }
-        setErrorMessage(err instanceof Error ? err.message : 'Failed to load Search Analytics.');
+
+        if (isPropertyPermissionError) {
+          setErrorMessage(
+            language === 'fa'
+              ? `حساب گوگلی که به Serplock وصل کرده‌اید، اجازه دیدن اطلاعات این سایت را در سرچ کنسول ندارد:
+${siteUrl}
+
+برای رفع مشکل:
+۱. در Google Search Console با همان حسابی وارد شوید که به Serplock متصل کرده‌اید.
+۲. همین سایت را از فهرست Propertyها انتخاب کنید و به مسیر Settings ← Users and permissions بروید.
+۳. ایمیل متصل به Serplock باید برای این سایت دست‌کم دسترسی Restricted (محدود) داشته باشد. در صورت نیاز آن را اضافه کنید.
+۴. اگر فقط به آدرس https://example.com/ دسترسی دارید، همان آدرس را از فهرست سایت‌های Serplock انتخاب کنید؛ لازم نیست نسخه Domain با شناسه sc-domain را انتخاب کنید.
+۵. به Serplock برگردید و دوباره روی Re-sync بزنید.`
+              : `The Google account connected to Serplock does not have permission to view this Search Console property:
+${siteUrl}
+
+To fix this:
+1. Open Google Search Console with the same Google account connected to Serplock.
+2. Select this exact property and go to Settings → Users and permissions.
+3. Make sure the connected account has at least Restricted access to this property. Add it if needed.
+4. If you only have access to a URL-prefix property such as https://example.com/, select that exact URL in Serplock instead of the sc-domain property.
+5. Return to Serplock and click Re-sync.`
+          );
+        } else {
+          setErrorMessage(rawErrorMessage);
+        }
       }
     },
     []
@@ -614,9 +644,9 @@ export const SearchConsoleView: React.FC = () => {
 
           {uiStatus === 'sync_failed' && (
             <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-4 flex items-center justify-between gap-3 text-xs">
-              <div className="flex items-center gap-2 text-destructive">
-                <AlertTriangle className="w-4 h-4 shrink-0" />
-                <span>{errorMessage || 'Sync failed while querying Search Console API.'}</span>
+              <div className="flex items-start gap-2 text-destructive">
+                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span className="whitespace-pre-line leading-relaxed">{errorMessage || 'Sync failed while querying Search Console API.'}</span>
               </div>
               <button
                 type="button"
