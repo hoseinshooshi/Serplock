@@ -362,7 +362,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, setMobileOpen }) =
                   title={collapsed ? t.seoTools : undefined}
                   className={navItemClass(activeRoute === 'seo-tools' || activeRoute.startsWith('seo-tool-'))}
                 >
-                  <Search className="w-4 h-4 shrink-0" />
+                  <SearchCheck className="w-4 h-4 shrink-0" />
                   {!collapsed && <span className="truncate flex-1 text-start">{t.seoTools}</span>}
                 </button>
                 {!collapsed && (
