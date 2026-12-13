@@ -112,5 +112,46 @@ npm install
 npm run dev          # Starts Express + Vite on http://localhost:3000
 npm run build        # Production Vite build
 npm run lint         # TypeScript typecheck (tsc --noEmit)
-npx tsx --test server/services/crypto.test.ts server/services/imageValidation.test.ts src/utils/gscHelpers.test.ts
+npx tsx --test server/services/crypto.test.ts server/services/imageValidation.test.ts server/services/seoContentAnalyzer.test.ts src/utils/gscHelpers.test.ts
 ```
+
+
+---
+
+## 8. SEO Tools & Crawl Worker
+
+The SEO Tools workspace is mounted inside the existing React/Express/Firebase application. It reuses Firebase bearer authentication, the active Firestore project, and the existing Google Search Console OAuth/token vault. It does not create a second GSC OAuth connection.
+
+### Optional integrations
+
+Set these only on the server/Vercel project (never as `VITE_*` or another public frontend variable):
+
+- `PAGESPEED_INSIGHTS_API_KEY`: enables one-URL mobile/desktop PageSpeed Insights requests. Without it, the tool remains Not Configured.
+- `DATAFORSEO_API_KEY`: Base64-encoded DataForSEO login:password credential. Keyword suggestion requests require a separate user confirmation because provider usage may incur charges. The provider-reported cost is stored when returned. Competitor/backlink endpoints are not enabled in this phase.
+- `SEO_WORKER_URL` and `SEO_WORKER_SECRET`: optional pair for the separate whole-site crawler service. They must be configured together; the secret must be at least 32 characters.
+
+### Deploy the SEO Worker
+
+The independent FastAPI worker is in `seo-worker/`. Build its Dockerfile and deploy it to a container platform that supports a persistent volume. Mount durable storage at `/data`; the worker stores queued jobs and reports in SQLite. Run one worker process/container for this SQLite-backed queue. See [seo-worker/README.md](seo-worker/README.md) for all limits and security boundaries.
+
+Example:
+
+```bash
+docker build -t serplock-seo-worker ./seo-worker
+docker run -p 8080:8080 \
+  -e SEO_WORKER_SECRET="<random-secret-at-least-32-characters>" \
+  -v seo-worker-data:/data \
+  serplock-seo-worker
+```
+
+Expose the service over HTTPS, then set the same secret and its HTTPS URL as `SEO_WORKER_SECRET` and `SEO_WORKER_URL` in Vercel. The Vercel Express API authenticates the user with Firebase and then calls the worker server-to-server. Do not expose the shared worker secret to the browser. The worker caps crawl size, obeys robots.txt, paces requests, rejects non-public IP destinations, revalidates redirects, and scopes job retrieval/cancellation by user and project. It is not deployed by Vercel automatically.
+
+### Implemented limits in this release
+
+- Content Analyzer accepts pasted HTML/text (maximum 500 KB). The optional URL field is report context only; it does not fetch the page or execute JavaScript.
+- Sitemap validation accepts pasted XML (maximum 2 MB) and validates URL entries, host, duplicates and lastmod values. It is not a full XML schema validator.
+- PageSpeed runs one URL per request. Multi-URL Lighthouse jobs are not run inside Vercel Functions.
+- Keyword research uses one optional DataForSEO adapter; the user must acknowledge possible provider charges before each request.
+- Search Console & Visibility reuses the already connected GSC account. Visibility uses user-supplied monthly search volume and exact-matched observed GSC CTR; it is a custom directional metric, not a Google metric.
+- Broken-link HTTP/fragment verification, JavaScript rendering, SERP-based semantic analysis, fact checking and competitor/backlink endpoints are not operational in this phase and are not represented with synthetic results.
+- Run history is stored under the signed-in user's active Firestore project. Large reports are compacted before a history document is written; original input HTML/text is not saved.
