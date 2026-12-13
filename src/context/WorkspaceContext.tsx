@@ -59,7 +59,15 @@ export type NavigationRoute =
   | 'image-studio'
   | 'templates'
   | 'settings'
-  | 'web-experience';
+  | 'web-experience'
+  | 'seo-tools'
+  | 'seo-tool-technical'
+  | 'seo-tool-performance'
+  | 'seo-tool-keywords'
+  | 'seo-tool-content'
+  | 'seo-tool-visibility'
+  | 'seo-tool-linking'
+  | 'seo-tool-competitors';
 
 export type ImageStudioTool = 'overview' | 'remove-bg' | 'upscale' | 'webp';
 
