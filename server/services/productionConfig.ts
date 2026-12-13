@@ -69,6 +69,26 @@ export function assertProductionConfig(): void {
     }
   }
 
+  const seoWorkerUrlValue = (process.env.SEO_WORKER_URL || '').trim();
+  const seoWorkerSecret = (process.env.SEO_WORKER_SECRET || '').trim();
+  if (Boolean(seoWorkerUrlValue) !== Boolean(seoWorkerSecret)) {
+    throw new Error('SEO_WORKER_URL and SEO_WORKER_SECRET must be configured together.');
+  }
+  if (seoWorkerSecret && seoWorkerSecret.length < 32) {
+    throw new Error('SEO_WORKER_SECRET must be at least 32 characters long.');
+  }
+  if (seoWorkerUrlValue) {
+    let seoWorkerUrl: URL;
+    try {
+      seoWorkerUrl = new URL(seoWorkerUrlValue);
+    } catch {
+      throw new Error('SEO_WORKER_URL must be a valid absolute URL.');
+    }
+    if (seoWorkerUrl.protocol !== 'https:' || seoWorkerUrl.username || seoWorkerUrl.password || seoWorkerUrl.search || seoWorkerUrl.hash) {
+      throw new Error('SEO_WORKER_URL must be an HTTPS URL without credentials, query, or fragment.');
+    }
+  }
+
   const workerUrlValue = (process.env.IMAGE_WORKER_URL || '').trim();
   const workerSecret = (process.env.IMAGE_WORKER_SECRET || '').trim();
   if (Boolean(workerUrlValue) !== Boolean(workerSecret)) {

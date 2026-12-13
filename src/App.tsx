@@ -31,6 +31,8 @@ import { SettingsView } from './views/SettingsView.tsx';
 import { WebExperienceView } from './views/WebExperienceView.tsx';
 import { ImageStudioView } from './views/ImageStudioView.tsx';
 import { SearchConsoleView } from './views/SearchConsoleView.tsx';
+import { SeoToolsView } from './views/SeoToolsView.tsx';
+
 
 const WorkspaceShell: React.FC = () => {
   const { activeRoute } = useWorkspace();
@@ -68,6 +70,15 @@ const WorkspaceShell: React.FC = () => {
         return <PerformanceView />;
       case 'search-console':
         return <SearchConsoleView />;
+      case 'seo-tools':
+      case 'seo-tool-technical':
+      case 'seo-tool-performance':
+      case 'seo-tool-keywords':
+      case 'seo-tool-content':
+      case 'seo-tool-visibility':
+      case 'seo-tool-linking':
+      case 'seo-tool-competitors':
+        return <SeoToolsView />;
       case 'image-studio':
         return <ImageStudioView />;
       case 'templates':

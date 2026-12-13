@@ -8,3 +8,10 @@ coverage/
 !.env.example
 .data/
 .playwright-cli/
+# SEO worker runtime data
+seo-worker/__pycache__/
+seo-worker/.pytest_cache/
+seo-worker/data/
+*.sqlite3
+*.sqlite3-shm
+*.sqlite3-wal

@@ -67,6 +67,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, setMobileOpen }) =
   const [collapsed, setCollapsed] = useState(false);
   const [webExpExpanded, setWebExpExpanded] = useState(false);
   const [studioExpanded, setStudioExpanded] = useState(false);
+  const [seoToolsExpanded, setSeoToolsExpanded] = useState(false);
   const [projectMenuOpen, setProjectMenuOpen] = useState(false);
   const projectMenuRef = useRef<HTMLDivElement>(null);
 
@@ -75,6 +76,9 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, setMobileOpen }) =
       setStudioExpanded(true);
     } else if (activeRoute === 'web-experience') {
       setWebExpExpanded(true);
+    }
+    if (activeRoute === 'seo-tools' || activeRoute.startsWith('seo-tool-')) {
+      setSeoToolsExpanded(true);
     }
   }, [activeRoute]);
 
@@ -115,6 +119,13 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, setMobileOpen }) =
     brandDesignSystem: language === 'fa' ? 'سیستم طراحی' : 'Design System',
     qaReleases: language === 'fa' ? 'کنترل کیفیت و انتشار' : 'QA & Releases',
     searchConsole: language === 'fa' ? 'گوگل سرچ کنسول' : 'Search Console',
+    seoTools: language === 'fa' ? 'ابزارهای سئو' : 'SEO Tools',
+    seoToolsOverview: language === 'fa' ? 'نمای کلی ابزارها' : 'Tools Overview',
+    performanceTool: language === 'fa' ? 'سرعت و Core Web Vitals' : 'Performance & CWV',
+    contentAnalyzer: language === 'fa' ? 'تحلیل محتوای سئو' : 'Content Analyzer',
+    visibilityTool: language === 'fa' ? 'سرچ کنسول و Visibility' : 'Search Visibility',
+    sitemapTool: language === 'fa' ? 'سایت‌مپ و لینک‌سازی' : 'Sitemap & Linking',
+    competitorTool: language === 'fa' ? 'رقبا و بک‌لینک' : 'Competitor & Backlinks',
     performance: language === 'fa' ? 'ردیابی عملکرد' : 'Performance Tracking',
     templates: language === 'fa' ? 'کتابخانه الگوها' : 'Templates Library',
     settings: language === 'fa' ? 'تنظیمات' : 'Settings',
@@ -164,6 +175,16 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, setMobileOpen }) =
     { id: 'opportunities', label: t.opportunities, icon: Sparkles },
     { id: 'internal-linking', label: t.internalLinking, icon: Link2 },
     { id: 'competitors', label: t.competitors, icon: Users },
+  ];
+
+  const seoToolItems: Array<{ id: NavigationRoute; label: string; icon: React.ElementType }> = [
+    { id: 'seo-tool-technical', label: t.audit, icon: ShieldAlert },
+    { id: 'seo-tool-performance', label: t.performanceTool, icon: LineChart },
+    { id: 'seo-tool-keywords', label: t.keywords, icon: KeyRound },
+    { id: 'seo-tool-content', label: t.contentAnalyzer, icon: FileText },
+    { id: 'seo-tool-visibility', label: t.visibilityTool, icon: SearchCheck },
+    { id: 'seo-tool-linking', label: t.sitemapTool, icon: Link2 },
+    { id: 'seo-tool-competitors', label: t.competitorTool, icon: Users },
   ];
 
   const contentItems: Array<{ id: NavigationRoute; label: string; icon: React.ElementType }> = [
@@ -333,6 +354,55 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, setMobileOpen }) =
                 </button>
               );
             })}
+            <div className="pt-1">
+              <div className="flex items-center">
+                <button
+                  type="button"
+                  onClick={() => handleNavClick('seo-tools')}
+                  title={collapsed ? t.seoTools : undefined}
+                  className={navItemClass(activeRoute === 'seo-tools' || activeRoute.startsWith('seo-tool-'))}
+                >
+                  <SearchCheck className="w-4 h-4 shrink-0" />
+                  {!collapsed && <span className="truncate flex-1 text-start">{t.seoTools}</span>}
+                </button>
+                {!collapsed && (
+                  <button
+                    type="button"
+                    onClick={() => setSeoToolsExpanded(!seoToolsExpanded)}
+                    className="p-1.5 text-muted-foreground hover:text-foreground rounded"
+                    aria-label="Toggle SEO Tools"
+                  >
+                    {seoToolsExpanded ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+                  </button>
+                )}
+              </div>
+              {!collapsed && seoToolsExpanded && (
+                <div className="mt-1 space-y-0.5 ps-4 border-s border-border/80 ms-3">
+                  <button
+                    type="button"
+                    onClick={() => handleNavClick('seo-tools')}
+                    className={`w-full flex items-center gap-2 px-2 py-1.5 rounded text-[11px] transition-colors whitespace-nowrap ${activeRoute === 'seo-tools' ? 'bg-primary text-primary-foreground font-semibold' : 'text-muted-foreground hover:text-foreground hover:bg-sidebar-accent'}`}
+                  >
+                    <LayoutDashboard className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">{t.seoToolsOverview}</span>
+                  </button>
+                  {seoToolItems.map(item => {
+                    const Icon = item.icon;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => handleNavClick(item.id)}
+                        className={`w-full flex items-center gap-2 px-2 py-1.5 rounded text-[11px] transition-colors whitespace-nowrap ${activeRoute === item.id ? 'bg-primary text-primary-foreground font-semibold' : 'text-muted-foreground hover:text-foreground hover:bg-sidebar-accent'}`}
+                      >
+                        <Icon className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">{item.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           </div>
         </div>
 

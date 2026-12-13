@@ -5,6 +5,7 @@
 import express from 'express';
 import { gscRouter } from './routes/gscRoutes.ts';
 import { imageRouter } from './routes/imageRoutes.ts';
+import { seoToolsRouter } from './routes/seoToolsRoutes.ts';
 import { assertProductionConfig } from './services/productionConfig.ts';
 
 export function createApiApp() {
@@ -21,11 +22,13 @@ export function createApiApp() {
       timestamp: new Date().toISOString(),
       gscOAuthConfigured: Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET),
       imageWorkerConfigured: Boolean(process.env.IMAGE_WORKER_URL),
+      seoWorkerConfigured: Boolean(process.env.SEO_WORKER_URL && process.env.SEO_WORKER_SECRET),
     });
   });
 
   app.use('/api/gsc', gscRouter);
   app.use('/api/image', imageRouter);
+  app.use('/api/seo-tools', seoToolsRouter);
 
   return app;
 }
