@@ -189,7 +189,9 @@ export async function fetchGscAnalytics(params: {
   const data = await resp.json();
   if (!resp.ok) {
     const err = new Error(data.error || 'Failed to fetch Search Console analytics');
-    (err as Error & { code?: string }).code = data.code;
+    const typedError = err as Error & { code?: string; status?: number };
+    typedError.code = data.code;
+    typedError.status = resp.status;
     throw err;
   }
   return data;
