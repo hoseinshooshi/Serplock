@@ -1,6 +1,6 @@
 /**
  * Realistic Seed Data for SEO Workspace & Website Experience Workspace
- * Project: Aria Flooring (پارکت و کفپوش آریا) - Ecommerce flooring specialist
+ * Project: Aria Flooring (پارکت و کفپوش آریو) - Ecommerce flooring specialist
  */
 import {
   Project,
@@ -33,7 +33,7 @@ import {
 export const SEED_PROJECT: Project = {
   id: 'proj-aria-floor',
   userId: '',
-  name: 'Aria Flooring (پارکت و کفپوش آریا)',
+  name: 'Aria Flooring (پارکت و کفپوش آریو)',
   domain: 'ariafloor.ir',
   description: 'Specialized ecommerce store for premium parquet laminate, luxury vinyl tiles (LVT), engineered hardwood, and commercial flooring.',
   projectType: 'ecommerce',
@@ -335,9 +335,9 @@ export const SEED_PAGES: PageItem[] = [
     httpStatus: 200,
     indexability: 'Indexable',
     canonicalUrl: 'https://ariafloor.ir/',
-    primaryKeyword: 'فروشگاه پارکت و کفپوش آریا',
+    primaryKeyword: 'فروشگاه پارکت و کفپوش آریو',
     topicCluster: 'Brand & Portal',
-    titleTag: 'پارکت و کفپوش آریا | خرید آنلاین انواع پارکت لمینت و کفپوش PVC',
+    titleTag: 'پارکت و کفپوش آریو | خرید آنلاین انواع پارکت لمینت و کفپوش PVC',
     metaDescription: 'بزرگترین مرجع تخصصی خرید پارکت لمینت ضد آب، کفپوش چوبی و لمینت آلمانی با گارانتی ۱۰ ساله و ارسال نمونه رایگان به سراسر کشور.',
     lastCrawled: '2026-11-02',
     inlinksCount: 142,
@@ -354,7 +354,7 @@ export const SEED_PAGES: PageItem[] = [
     canonicalUrl: 'https://ariafloor.ir/category/parquet-laminate',
     primaryKeyword: 'پارکت لمینت',
     topicCluster: 'Parquet Laminate',
-    titleTag: 'خرید و قیمت پارکت لمینت متری (بیش از ۸۰ مدل ضد آب و ضد خش) - آریا فلور',
+    titleTag: 'خرید و قیمت پارکت لمینت متری (بیش از ۸۰ مدل ضد آب و ضد خش) - آریو فلور',
     metaDescription: 'بررسی قیمت روز و خرید آنلاین انواع پارکت لمینت کلاس AC3، AC4 و AC5 آلمانی، ترکی و ایرانی با ارسال نمونه درب منزل و نصب تخصصی.',
     lastCrawled: '2026-11-02',
     inlinksCount: 88,
@@ -371,7 +371,7 @@ export const SEED_PAGES: PageItem[] = [
     canonicalUrl: 'https://ariafloor.ir/category/pvc-flooring',
     primaryKeyword: 'کفپوش پی وی سی ضد آب',
     topicCluster: 'PVC Vinyl Flooring',
-    titleTag: 'کفپوش PVC ضد آب | قیمت و خرید انواع کفپوش تایلی و رولی - آریا فلور',
+    titleTag: 'کفپوش PVC ضد آب | قیمت و خرید انواع کفپوش تایلی و رولی - آریو فلور',
     metaDescription: 'خرید اینترنتی کفپوش پی وی سی مخصوص آشپزخانه، حمام، مطب و دفاتر اداری. مقاوم در برابر رطوبت با نصب سریع و گارانتی اصالت.',
     lastCrawled: '2026-10-30',
     inlinksCount: 45,
@@ -388,7 +388,7 @@ export const SEED_PAGES: PageItem[] = [
     canonicalUrl: 'https://ariafloor.ir/product/oak-natural-ac4',
     primaryKeyword: 'پارکت لمینت بلوط طبیعی',
     topicCluster: 'Parquet Laminate',
-    titleTag: 'پارکت لمینت طرح بلوط طبیعی کد ۸۰۴ کلاس AC4 - آریا فلور',
+    titleTag: 'پارکت لمینت طرح بلوط طبیعی کد ۸۰۴ کلاس AC4 - آریو فلور',
     metaDescription: 'مشخصات فنی و قیمت پارکت لمینت آلمانی طرح بلوط با ضخامت ۸ میلیمتر و مقاومت سایشی AC4. مناسب برای پذیرایی و اتاق خواب با کلیک پارافین‌دار ضد آب.',
     lastCrawled: '2026-11-01',
     inlinksCount: 22,
@@ -662,10 +662,10 @@ export const SEED_EXPERIMENTS: Experiment[] = [
     title: 'Category Title Tag Test: Adding [قیمت روز متری] Hook to Parquet Title',
     relatedUrl: 'https://ariafloor.ir/category/parquet-laminate',
     category: 'Title & Meta',
-    description: 'Changed title tag from "خرید پارکت لمینت | آریا فلور" to "خرید و قیمت پارکت لمینت متری (بیش از ۸۰ مدل ضد آب) - آریا فلور".',
+    description: 'Changed title tag from "خرید پارکت لمینت | آریو فلور" to "خرید و قیمت پارکت لمینت متری (بیش از ۸۰ مدل ضد آب) - آریو فلور".',
     hypothesis: 'Adding specific price mention and "metri" will increase organic CTR on transactional queries by at least 25%.',
-    previousValue: 'خرید پارکت لمینت | آریا فلور',
-    newValue: 'خرید و قیمت پارکت لمینت متری (بیش از ۸۰ مدل ضد آب) - آریا فلور',
+    previousValue: 'خرید پارکت لمینت | آریو فلور',
+    newValue: 'خرید و قیمت پارکت لمینت متری (بیش از ۸۰ مدل ضد آب) - آریو فلور',
     implementationDate: '2026-10-10',
     baselinePeriod: '2026-09-10 to 2026-10-09 (30 days)',
     evaluationPeriod: '2026-10-10 to 2026-11-02 (23 days)',
@@ -768,7 +768,7 @@ export const SEED_CHANGE_REQUESTS: ChangeRequest[] = [
       desiredOutcome: 'Increase hero banner click-through rate by 30% and reduce home page bounce rate to under 35%.',
       proposedDirection: 'Use warm, bright daylight photography of Scandinavian oak flooring in an authentic living room setting with modern neutral furniture. Display a refined 15% discount tag with Persian Vazirmatn font.',
       visualReferences: 'Figma Project: Aria Flooring / Winter 2026 / Frame 402; Nordic Wood Design inspiration board.',
-      copyHeadlines: 'گرما و اصالت چوب در خانه شما | جشنواره زمستانه پارکت آریا',
+      copyHeadlines: 'گرما و اصالت چوب در خانه شما | جشنواره زمستانه پارکت آریو',
       copyBody: 'تا ۱۵٪ تخفیف روی تمامی پارکت‌های لمینت بلوط طبیعی به همراه ارسال رایگان نمونه درب منزل در سراسر ایران',
       callToActionText: 'دریافت رایگان کاتالوگ و نمونه چوب',
       requiredDimensions: 'Desktop: 1920x640px | Tablet: 1024x500px | Mobile: 750x600px',
