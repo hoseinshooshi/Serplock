@@ -126,7 +126,7 @@ To fix this:
         }
       }
     },
-    []
+    [language]
   );
 
   const refreshStatusAndSync = useCallback(async () => {
