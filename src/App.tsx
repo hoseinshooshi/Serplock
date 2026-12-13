@@ -31,6 +31,8 @@ import { SettingsView } from './views/SettingsView.tsx';
 import { WebExperienceView } from './views/WebExperienceView.tsx';
 import { ImageStudioView } from './views/ImageStudioView.tsx';
 import { SearchConsoleView } from './views/SearchConsoleView.tsx';
+import { SeoToolsView } from './views/SeoToolsView.tsx';
+
 
 const WorkspaceShell: React.FC = () => {
   const { activeRoute } = useWorkspace();
