@@ -319,6 +319,9 @@ export function analyzeSeoContent(input: {
     },
     findings,
     notEvaluated: [
+      ...(type === 'text' ? [
+        'HTML metadata, title, description, canonical, robots, heading tags, image attributes and link attributes were not evaluated for plain text input.',
+      ] : []),
       'Search intent and SERP similarity.',
       'Semantic topic coverage and entity relationships.',
       'Fact verification, source credibility and currentness of claims.',
