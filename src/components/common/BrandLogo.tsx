@@ -9,7 +9,7 @@ interface BrandLogoProps {
   size?: 'sm' | 'md' | 'lg';
 }
 
-export const BRAND_LOGO_SRC = '/assets/aistudio/Screenshot_20261211_121401_Chrome_045198cf.jpg';
+export const BRAND_LOGO_SRC = '/assets/Screenshot_20261211_121401_Chrome_045198cf.jpg';
 
 export const BrandLogo: React.FC<BrandLogoProps> = ({ className = '', size = 'md' }) => {
   const sizeClass =
