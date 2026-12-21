@@ -331,7 +331,15 @@ export async function getGoogleAutocompleteSuggestions(input: {
   }
 
   const payload = await response.json().catch(() => null);
-  const items = parseGoogleAutocompletePayload(payload, keyword, limit);
+  let items: GoogleAutocompleteSuggestion[];
+  try {
+    items = parseGoogleAutocompletePayload(payload, keyword, limit);
+  } catch {
+    const error = new Error('Google Autocomplete returned an unreadable response. Please retry later.');
+    (error as Error & { code?: string; status?: number }).code = 'GOOGLE_AUTOCOMPLETE_BAD_RESPONSE';
+    (error as Error & { status?: number }).status = 502;
+    throw error;
+  }
 
   return {
     provider: 'Google Autocomplete',
