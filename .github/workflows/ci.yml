@@ -43,4 +43,4 @@ jobs:
         run: bun run build
 
       - name: Unit tests
-        run: bunx tsx --test server/services/crypto.test.ts server/services/imageValidation.test.ts server/services/seoContentAnalyzer.test.ts src/utils/gscHelpers.test.ts
+        run: bunx tsx --test server/services/crypto.test.ts server/services/imageValidation.test.ts server/services/seoContentAnalyzer.test.ts server/services/seoToolsProviders.test.ts src/utils/gscHelpers.test.ts
