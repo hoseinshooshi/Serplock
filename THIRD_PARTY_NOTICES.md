@@ -11,7 +11,7 @@ This file distinguishes source-code use from reference-only evaluation. A GitHub
 | Awesome SEO Writing Skill | https://github.com/flaqai/Awesome_SEO_Writing_Skill | MIT | Inspired by | No templates or scripts copied. Used as a reference for separating deterministic checks, semantic review and evidence-based fact review. Copyright Flaq AI (2026) applies to upstream files. |
 | Google PageSpeed Insights API | https://developers.google.com/speed/docs/insights/v5/reference/pagespeedapi/runpagespeed | Google API terms | External API | API response data is obtained from Google at runtime. Server-side API key only; Google API quotas and terms apply. |
 | Google Search Console API | https://developers.google.com/webmaster-tools | Google API terms | Existing integration reused | Existing Serplock OAuth and encrypted token vault are reused; no duplicate OAuth integration is added here. |
-| DataForSEO | https://docs.dataforseo.com/v3/ | Provider terms | Optional external API | Paid, pay-as-you-go provider. Users must configure credentials and explicitly acknowledge that each request may be billed. Costs are not hardcoded; the provider response cost is recorded when returned. |
+| Google Autocomplete | https://www.google.com/ | Google service terms | External service endpoint | Uses Google's public, undocumented autocomplete suggestion endpoint without an API key or per-request provider billing. Suggestions are not search-volume or CPC metrics; the endpoint may be rate-limited or changed by Google. |
 
 ## Evaluated repositories — no source code copied
 
@@ -42,5 +42,5 @@ The existing Serplock dependency inventory is maintained in `package.json` and `
 
 - PageSpeed results originate from Google's PageSpeed Insights/Lighthouse API; metric availability depends on the returned response and CrUX coverage.
 - Search Console metrics originate from the signed-in user's existing Google Search Console property.
-- Keyword/competitor/backlink metrics, when enabled, originate from DataForSEO and are not GSC data.
+- Keyword ideas originate from Google's public Autocomplete suggestion endpoint; this source does not return search volume, CPC, competition or keyword difficulty. First-party query clicks, impressions, CTR and average position originate from the signed-in user's Search Console property.
 - Search-volume, CTR-model and visibility outputs must retain their data-source labels; an internal visibility ratio is not an official Google metric.
