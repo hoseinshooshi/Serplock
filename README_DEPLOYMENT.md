@@ -127,7 +127,7 @@ The SEO Tools workspace is mounted inside the existing React/Express/Firebase ap
 Set these only on the server/Vercel project (never as `VITE_*` or another public frontend variable):
 
 - `PAGESPEED_INSIGHTS_API_KEY`: enables one-URL mobile/desktop PageSpeed Insights requests. Without it, the tool remains Not Configured.
-- `DATAFORSEO_API_KEY`: Base64-encoded DataForSEO login:password credential. Keyword suggestion requests require a separate user confirmation because provider usage may incur charges. The provider-reported cost is stored when returned. Competitor/backlink endpoints are not enabled in this phase.
+- Keyword suggestions use Google's public Autocomplete suggestion endpoint and require no API key or paid provider account. This is an undocumented endpoint, may be rate-limited or changed by Google, and returns query ideas only—not search volume, CPC, competition or keyword difficulty.
 - `SEO_WORKER_URL` and `SEO_WORKER_SECRET`: optional pair for the separate whole-site crawler service. They must be configured together; the secret must be at least 32 characters.
 
 ### Deploy the SEO Worker
@@ -151,7 +151,7 @@ Expose the service over HTTPS, then set the same secret and its HTTPS URL as `SE
 - Content Analyzer accepts pasted HTML/text (maximum 500 KB). The optional URL field is report context only; it does not fetch the page or execute JavaScript.
 - Sitemap validation accepts pasted XML (maximum 2 MB) and validates URL entries, host, duplicates and lastmod values. It is not a full XML schema validator.
 - PageSpeed runs one URL per request. Multi-URL Lighthouse jobs are not run inside Vercel Functions.
-- Keyword research uses one optional DataForSEO adapter; the user must acknowledge possible provider charges before each request.
+- Keyword research uses Google's public Autocomplete suggestion endpoint without provider credentials or per-request billing. It returns up to 10 related query suggestions; it does not provide search volume, CPC, competition or keyword difficulty. The endpoint is undocumented and subject to rate limits or changes.
 - Search Console & Visibility reuses the already connected GSC account. Visibility uses user-supplied monthly search volume and exact-matched observed GSC CTR; it is a custom directional metric, not a Google metric.
 - Broken-link HTTP/fragment verification, JavaScript rendering, SERP-based semantic analysis, fact checking and competitor/backlink endpoints are not operational in this phase and are not represented with synthetic results.
 - Run history is stored under the signed-in user's active Firestore project. Large reports are compacted before a history document is written; original input HTML/text is not saved.
