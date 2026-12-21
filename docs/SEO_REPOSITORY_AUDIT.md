@@ -11,7 +11,7 @@
 2. Do not transplant any of the independent applications, authentication layers, databases or frontends.
 3. Build one deterministic HTML/content analysis engine in Serplock and use the currently selected project as its ownership/context boundary.
 4. Use Google's PageSpeed Insights API for single-URL Lighthouse analysis; keep its API key on the server.
-5. Use one optional paid SEO-data provider: DataForSEO. OpenSEO was selected as the more useful architecture reference for server-side provider calls and per-request cost visibility. No OpenSEO or SEOToolSuite source code is copied.
+5. Use Google's public Autocomplete suggestions for free keyword ideation; do not claim search-volume/CPC/difficulty metrics without a data provider. Use the existing Search Console integration for first-party query performance. No OpenSEO or SEOToolSuite source code is copied.
 6. Use a separate, authenticated SEO Worker for full-site crawling. Never run a long crawl inside a Vercel Function with the current 30-second limit.
 7. Do not copy code from repositories with no explicit license, proprietary/custom licenses, or AGPL-3.0 under the requested policy.
 
@@ -117,7 +117,7 @@
 - **Maintenance observed:** Last push metadata 2022-04-09.
 - **License:** AGPL-3.0.
 - **Execution / integration fit:** Small CLI/utility rather than a web API. Its code would trigger the AGPL requirements the user explicitly asked not to accept.
-- **Decision:** **Not integrated.** No AGPL code is copied. Keyword suggestions instead use one optional DataForSEO provider adapter.
+- **Decision:** **Not integrated.** No AGPL code is copied. Serplock uses Google's public Autocomplete suggestions independently; no Nebula code is copied.
 
 ### 9. nitishkgupta/seotoolsuite
 
@@ -150,7 +150,7 @@
 - **Maintenance observed:** Last push metadata 2026-12-09; current package version observed: 0.1.35.
 - **License:** MIT (Copyright Ben Senescu, 2026).
 - **Execution / integration fit:** It is the most current broad architecture reference, but migrating its app, auth, schema or UI would duplicate the existing platform and add Cloudflare-specific dependencies.
-- **Decision:** **Inspired by for the server-side provider adapter/cost transparency only; no source code copied.** DataForSEO is the one optional paid SEO data provider in the design.
+- **Decision:** **Evaluated only for architecture and provider-cost handling; no source code copied.** DataForSEO is not used by Serplock's keyword research implementation.
 
 ### 12. sethblack/black-seo-analyzer
 
@@ -204,11 +204,11 @@
 | Broken-link verification | Linkinator is the preferred Node worker library for a later explicit dependency integration | Do not create a second link checker inside each UI module |
 | Sitemap | One sitemap parser in the SEO Worker plus one XML validation path | Do not combine the browser extension and multiple generators |
 | Page metadata/content | One shared deterministic analyzer for HTML and text | No duplicate keyword density or SEO score engine |
-| Keyword research | One optional DataForSEO provider adapter, influenced by the OpenSEO server-side/metered design | Do not connect OpenSEO and SEOToolSuite independently; do not use Nebula AGPL code |
+| Keyword research | Google Autocomplete suggestions for free query ideation; existing GSC data remains separate and first-party | Do not invent search volume/CPC/difficulty; do not copy Nebula AGPL code |
 | Search Console | Existing Serplock OAuth/API and encrypted vault | No second OAuth |
 | Visibility | Transparent formula based on user-supplied volume and existing GSC metrics; CTR source is labeled | No copied spreadsheet, separate credentials or official-Google-score claim |
 | PageSpeed | Official Google PageSpeed Insights API | No copy of unlicensed multi-URL script |
-| Competitors/backlinks | DataForSEO only when configured and cost-acknowledged | Never infer backlink/competitor metrics from GSC |
+| Competitors/backlinks | Not implemented in this release; select a provider separately before adding data | Never infer backlink/competitor metrics from GSC or Autocomplete |
 
 ## Runtime, deployment and security boundaries
 
@@ -217,7 +217,7 @@
 - Worker URLs/secret are optional environment settings. Without them, crawl actions return an explicit not-configured response.
 - The worker accepts only server-to-server authenticated requests, scopes jobs by the Firebase UID and project ID passed by the authenticated API, observes robots.txt by default, restricts pages/depth/concurrency and rejects loopback/private/link-local/reserved destinations.
 - Firestore project-specific subcollection rules already scope run documents to the signed-in owner. Runs are stored under the currently selected project; do not use the demo seed data as real audit output.
-- DataForSEO is optional and pay-per-request. The UI must show that a request can incur a provider charge and only send when the user explicitly continues. The actual provider-reported cost is stored when present.
+- Keyword suggestions use Google's public, undocumented Autocomplete endpoint without provider billing. It may be rate-limited or changed and returns ideas only—not search volume, CPC, competition or difficulty.
 - PageSpeed API key is server-only. PageSpeed's Lighthouse data is an API measurement, not an organic ranking guarantee; CrUX field availability can vary.
 - Semantic intent/content coverage/LLM fact-checking are not claimed as deterministic. They remain unavailable until an approved AI/SERP provider is configured.
 
