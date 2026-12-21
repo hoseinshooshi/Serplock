@@ -70,6 +70,11 @@ function compactResult(value: any): Record<string, unknown> {
   if (result.metrics) compact.metrics = result.metrics;
   if (result.fieldData) compact.fieldData = result.fieldData;
   if (result.provenance) compact.provenance = result.provenance;
+  if (result.provider) compact.provider = result.provider;
+  if (result.metricsAvailable !== undefined) compact.metricsAvailable = result.metricsAvailable;
+  if (result.seedKeyword) compact.seedKeyword = result.seedKeyword;
+  if (result.language) compact.language = result.language;
+  if (result.countryCode !== undefined) compact.countryCode = result.countryCode;
   if (result.providerCostUsd !== undefined) compact.providerCostUsd = result.providerCostUsd;
   if (result.providerTaskId) compact.providerTaskId = result.providerTaskId;
   if (result.formula) compact.formula = result.formula;
@@ -671,7 +676,7 @@ export const SeoToolsView: React.FC = () => {
 
         {tool.id === 'competitor-research' && (
           <section className="rounded-lg border border-border bg-card p-4 space-y-3">
-            <div className="flex items-start gap-3"><AlertTriangle className="h-5 w-5 shrink-0 text-muted-foreground" /><div><h2 className="text-sm font-semibold">{isFa ? 'Provider هنوز پیکربندی نشده است' : 'Competitor/backlink endpoints are not enabled yet'}</h2><p className="mt-1 text-xs text-muted-foreground leading-relaxed">{isFa ? 'در این نسخه هیچ دادهٔ بک‌لینک، ترافیک تخمینی یا کلمه کلیدی رقیب شبیه‌سازی نمی‌شود. DataForSEO می‌تواند Provider اصلی باشد، اما Endpointهای این بخش هنوز پیاده‌سازی نشده‌اند.' : 'This release does not fabricate backlink, traffic-estimate or competitor keyword data. DataForSEO is the selected provider, but competitor/backlink endpoints are not implemented yet.'}</p></div></div>
+            <div className="flex items-start gap-3"><AlertTriangle className="h-5 w-5 shrink-0 text-muted-foreground" /><div><h2 className="text-sm font-semibold">{isFa ? 'Provider هنوز پیکربندی نشده است' : 'Competitor/backlink endpoints are not enabled yet'}</h2><p className="mt-1 text-xs text-muted-foreground leading-relaxed">{isFa ? 'در این نسخه هیچ دادهٔ بک‌لینک، ترافیک تخمینی یا کلمه کلیدی رقیب شبیه‌سازی نمی‌شود. پیشنهادهای رایگان Google Autocomplete فقط برای ایده‌پردازی کلمات هستند و جایگزین داده‌های بک‌لینک یا تحلیل رقبا نیستند.' : 'This release does not fabricate backlink, traffic-estimate or competitor keyword data. Free Google Autocomplete suggestions are for keyword ideation only and do not provide backlink or competitor metrics.'}</p></div></div>
           </section>
         )}
 
