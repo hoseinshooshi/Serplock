@@ -16,7 +16,7 @@ type ApiResult = Record<string, any>;
 type SeoCapabilities = {
   contentAnalyzer: boolean;
   pageSpeedConfigured: boolean;
-  dataForSeoConfigured: boolean;
+  keywordSuggestionsAvailable: boolean;
   seoWorkerConfigured: boolean;
 };
 
@@ -162,9 +162,7 @@ export const SeoToolsView: React.FC = () => {
   const [strategy, setStrategy] = useState<'mobile' | 'desktop'>('mobile');
   const [keywordSeed, setKeywordSeed] = useState('');
   const [keywordLanguage, setKeywordLanguage] = useState('Persian');
-  const [locationCode, setLocationCode] = useState('');
-  const [keywordLimit, setKeywordLimit] = useState('50');
-  const [costAcknowledged, setCostAcknowledged] = useState(false);
+  const [keywordCountryCode, setKeywordCountryCode] = useState('');
   const [visibilityRows, setVisibilityRows] = useState('');
   const [gscStatus, setGscStatus] = useState<GscStatusResponse | null>(null);
   const [gscAnalytics, setGscAnalytics] = useState<GscAnalyticsResponse | null>(null);
@@ -336,11 +334,10 @@ export const SeoToolsView: React.FC = () => {
       projectId: activeProject.id,
       keyword: keywordSeed,
       languageName: keywordLanguage,
-      ...(locationCode ? { locationCode: Number(locationCode) } : {}),
-      limit: Number(keywordLimit),
-      costAcknowledged,
+      ...(keywordCountryCode.trim() ? { countryCode: keywordCountryCode.trim().toUpperCase() } : {}),
+      limit: 10,
     }));
-    if (response) await saveRun('keyword-research', 'DataForSEO suggestions · ' + keywordSeed, response);
+    if (response) await saveRun('keyword-research', 'Google Autocomplete suggestions · ' + keywordSeed, response);
   };
 
   const loadGscData = async () => {
@@ -479,7 +476,7 @@ export const SeoToolsView: React.FC = () => {
   const toolStatus = (tool: SeoToolDefinition) => {
     if (tool.id === 'technical-audit') return capabilities?.seoWorkerConfigured ? 'configured' : 'worker-required';
     if (tool.id === 'performance') return capabilities?.pageSpeedConfigured ? 'configured' : 'not-configured';
-    if (tool.id === 'keyword-research') return capabilities?.dataForSeoConfigured ? 'configured' : 'not-configured';
+    if (tool.id === 'keyword-research') return capabilities?.keywordSuggestionsAvailable ? 'ready' : 'not-configured';
     return tool.baseStatus;
   };
 
@@ -643,17 +640,14 @@ export const SeoToolsView: React.FC = () => {
         {tool.id === 'keyword-research' && (
           <section className="rounded-lg border border-border bg-card p-4 space-y-3">
             <div className="grid gap-3 md:grid-cols-2">
-              <label className="space-y-1 text-xs"><span>{isFa ? 'کلمه کلیدی مبنا' : 'Seed keyword'}</span><input value={keywordSeed} onChange={e => setKeywordSeed(e.target.value)} className="w-full rounded-md border border-border bg-background px-3 py-2" /></label>
-              <label className="space-y-1 text-xs"><span>{isFa ? 'زبان' : 'Language'}</span><input value={keywordLanguage} onChange={e => setKeywordLanguage(e.target.value)} className="w-full rounded-md border border-border bg-background px-3 py-2" /></label>
-              <label className="space-y-1 text-xs"><span>{isFa ? 'کد مکان DataForSEO (اختیاری)' : 'DataForSEO location code (optional)'}</span><input value={locationCode} onChange={e => setLocationCode(e.target.value)} placeholder="e.g. 2264" className="w-full rounded-md border border-border bg-background px-3 py-2 font-mono" /></label>
-              <label className="space-y-1 text-xs"><span>{isFa ? 'تعداد نتایج' : 'Result limit'}</span><select value={keywordLimit} onChange={e => setKeywordLimit(e.target.value)} className="w-full rounded-md border border-border bg-background px-3 py-2"><option value="20">20</option><option value="50">50</option><option value="100">100</option></select></label>
+              <label className="space-y-1 text-xs"><span>{isFa ? 'کلمه کلیدی مبنا' : 'Seed keyword'}</span><input value={keywordSeed} onChange={e => setKeywordSeed(e.target.value)} className="w-full rounded-md border border-border bg-background px-3 py-2" placeholder={isFa ? 'مثلاً خرید مبل راحتی' : 'e.g. comfortable sofa'} /></label>
+              <label className="space-y-1 text-xs"><span>{isFa ? 'زبان پیشنهادها' : 'Suggestion language'}</span><input value={keywordLanguage} onChange={e => setKeywordLanguage(e.target.value)} placeholder="Persian / fa" className="w-full rounded-md border border-border bg-background px-3 py-2" /></label>
+              <label className="space-y-1 text-xs"><span>{isFa ? 'کشور (اختیاری، کد دوحرفی)' : 'Country (optional, two-letter code)'}</span><input value={keywordCountryCode} onChange={e => setKeywordCountryCode(e.target.value)} placeholder="IR, DE, US" maxLength={2} className="w-full rounded-md border border-border bg-background px-3 py-2 font-mono" /></label>
             </div>
-            <label className="flex items-start gap-2 text-xs leading-relaxed"><input type="checkbox" checked={costAcknowledged} onChange={e => setCostAcknowledged(e.target.checked)} className="mt-0.5" /><span>{isFa ? 'می‌دانم این درخواست به سرویس پولی DataForSEO ارسال می‌شود و ممکن است از اعتبار حساب من هزینه کسر شود.' : 'I understand this request uses the paid DataForSEO API and may incur provider charges on my account.'}</span></label>
-            {!capabilities?.dataForSeoConfigured && <p className="rounded-md border border-border bg-muted/40 p-3 text-xs text-muted-foreground">{isFa ? 'DATAFORSEO_API_KEY را فقط در متغیرهای محیطی سمت سرور تنظیم کنید. بدون آن داده‌ای ساخته یا حدس زده نمی‌شود.' : 'Set DATAFORSEO_API_KEY in server environment variables. No keyword metrics are fabricated when the provider is unavailable.'}</p>}
-            <button disabled={isBusy || !capabilities?.dataForSeoConfigured || !costAcknowledged || !keywordSeed.trim()} onClick={() => void runKeywordResearch()} className="rounded-md bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground disabled:opacity-50">{isBusy ? t.running : (isFa ? 'دریافت پیشنهادها' : 'Get suggestions')}</button>
+            <div className="rounded-md border border-border bg-muted/30 p-3 text-xs leading-relaxed text-muted-foreground">{isFa ? 'این ابزار از پیشنهادهای Google Autocomplete استفاده می‌کند و به کلید API یا حساب پولی نیاز ندارد. این پیشنهادها ایده‌های جست‌وجو هستند؛ حجم جست‌وجو، CPC، میزان رقابت و سختی کلمه را ارائه نمی‌کنند. برای عملکرد واقعی کلمات سایت خودتان از ابزار Search Console استفاده کنید.' : 'Uses Google Autocomplete suggestions with no API key or paid account. These are query ideas, not search metrics: search volume, CPC, competition and keyword difficulty are not provided. Use the Search Console tool for your own site’s observed query performance.'}</div>
+            <button disabled={isBusy || !keywordSeed.trim()} onClick={() => void runKeywordResearch()} className="rounded-md bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground disabled:opacity-50">{isBusy ? t.running : (isFa ? 'دریافت پیشنهادها' : 'Get suggestions')}</button>
           </section>
         )}
-
         {tool.id === 'search-visibility' && (
           <section className="rounded-lg border border-border bg-card p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-sm font-semibold">{isFa ? 'اتصال موجود سرچ کنسول' : 'Existing Search Console connection'}</h2><p className="mt-1 text-xs text-muted-foreground">{gscStatus?.googleEmail || (isFa ? 'برای دریافت داده، اتصال فعلی GSC را بررسی کنید.' : 'Load the existing GSC connection to use its data.')}</p></div><button disabled={isBusy} onClick={() => void loadGscData()} className="rounded-md border border-border px-3 py-2 text-xs hover:bg-muted">{isBusy ? t.running : (isFa ? 'دریافت داده GSC' : 'Load GSC data')}</button></div>
@@ -692,7 +686,13 @@ export const SeoToolsView: React.FC = () => {
             {resultObject?.scores && <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">{Object.entries(resultObject.scores).map(([key,value]) => <div key={key} className="rounded-md border border-border p-3"><div className="text-[11px] text-muted-foreground">{key}</div><div className="mt-1 text-2xl font-semibold">{typeof value === 'number' ? value : value === null ? '—' : String(value)}</div></div>)}</div>}
             {resultObject?.metrics && <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{resultObject.metrics.map((metric: any) => <div key={metric.id} className="rounded-md border border-border p-3"><div className="text-xs font-semibold">{metric.label}</div><div className="mt-1 text-lg">{metric.displayValue || (metric.value === null ? '—' : metric.value)}</div><div className="text-[10px] text-muted-foreground">{metric.source}</div></div>)}</div>}
             {resultObject?.visibilityPercent !== undefined && <div className="grid gap-3 sm:grid-cols-3"><div className="rounded-md border border-border p-3"><div className="text-xs text-muted-foreground">Visibility</div><div className="mt-1 text-2xl font-semibold">{resultObject.visibilityPercent === null ? '—' : resultObject.visibilityPercent + '%'}</div></div><div className="rounded-md border border-border p-3"><div className="text-xs text-muted-foreground">Volume coverage</div><div className="mt-1 text-2xl font-semibold">{resultObject.volumeCoveragePercent}%</div></div><div className="rounded-md border border-border p-3"><div className="text-xs text-muted-foreground">Matched volume</div><div className="mt-1 text-2xl font-semibold">{formatNumber(resultObject.matchedSearchVolume)}</div></div></div>}
-            {resultObject?.items && <div className="overflow-x-auto"><table className="w-full text-xs"><thead><tr className="border-b border-border text-start">{['keyword','searchVolume','cpc','competition','keywordDifficulty'].map(k => <th key={k} className="p-2 text-start">{k}</th>)}</tr></thead><tbody>{resultObject.items.map((row: any, i: number) => <tr key={row.keyword + i} className="border-b border-border/70"><td className="p-2">{row.keyword}</td><td className="p-2">{formatNumber(row.searchVolume)}</td><td className="p-2">{row.cpc ?? '—'}</td><td className="p-2">{row.competition ?? '—'}</td><td className="p-2">{row.keywordDifficulty ?? '—'}</td></tr>)}</tbody></table><p className="text-[11px] text-muted-foreground">{isFa ? 'خط تیره یعنی Provider داده‌ای برای آن فیلد برنگردانده است.' : 'A dash means the provider did not return a value for that field.'}</p>{resultObject.providerCostUsd !== undefined && <p className="text-xs">{isFa ? 'هزینه گزارش‌شده توسط Provider: ' : 'Provider-reported cost: '}{formatCost(resultObject.providerCostUsd)}</p>}</div>}
+            {resultObject?.items && resultObject?.provider === 'Google Autocomplete' && (
+              <div className="space-y-2">
+                <div className="overflow-x-auto"><table className="w-full text-xs"><thead><tr className="border-b border-border"><th className="p-2 text-start">{isFa ? 'عبارت پیشنهادی' : 'Suggested query'}</th><th className="p-2 text-start">{isFa ? 'منبع' : 'Source'}</th></tr></thead><tbody>{resultObject.items.map((row: any, i: number) => <tr key={row.keyword + i} className="border-b border-border/70"><td className="p-2">{row.keyword}</td><td className="p-2 text-muted-foreground">Google Autocomplete</td></tr>)}</tbody></table></div>
+                <p className="text-[11px] leading-relaxed text-muted-foreground">{isFa ? 'این منبع فقط پیشنهاد عبارت جست‌وجو را برمی‌گرداند. حجم جست‌وجو، CPC، رقابت و سختی کلمه از این داده قابل استخراج نیست و به‌صورت ساختگی نمایش داده نمی‌شود.' : 'This source returns query suggestions only. Search volume, CPC, competition and keyword difficulty are not available from this response and are not fabricated.'}</p>
+              </div>
+            )}
+            {resultObject?.items && resultObject?.provider !== 'Google Autocomplete' && <div className="overflow-x-auto"><table className="w-full text-xs"><thead><tr className="border-b border-border text-start">{['keyword','searchVolume','cpc','competition','keywordDifficulty'].map(k => <th key={k} className="p-2 text-start">{k}</th>)}</tr></thead><tbody>{resultObject.items.map((row: any, i: number) => <tr key={row.keyword + i} className="border-b border-border/70"><td className="p-2">{row.keyword}</td><td className="p-2">{formatNumber(row.searchVolume)}</td><td className="p-2">{row.cpc ?? '—'}</td><td className="p-2">{row.competition ?? '—'}</td><td className="p-2">{row.keywordDifficulty ?? '—'}</td></tr>)}</tbody></table><p className="text-[11px] text-muted-foreground">{isFa ? 'خط تیره یعنی Provider داده‌ای برای آن فیلد برنگردانده است.' : 'A dash means the provider did not return a value for that field.'}</p>{resultObject.providerCostUsd !== undefined && <p className="text-xs">{isFa ? 'هزینه گزارش‌شده توسط Provider: ' : 'Provider-reported cost: '}{formatCost(resultObject.providerCostUsd)}</p>}</div>}
             {resultFindings.length > 0 && renderFindings()}
             {Array.isArray(resultObject?.pages) && resultObject.pages.length > 0 && (
               <div className="overflow-x-auto">
@@ -714,7 +714,7 @@ export const SeoToolsView: React.FC = () => {
             {resultObject?.urls && <div className="overflow-x-auto"><table className="w-full text-xs"><thead><tr className="border-b border-border"><th className="p-2 text-start">URL</th><th className="p-2 text-start">Status</th><th className="p-2 text-start">lastmod</th><th className="p-2 text-start">Reason</th></tr></thead><tbody>{resultObject.urls.slice(0,1000).map((row: any, i:number) => <tr key={row.loc + i} className="border-b border-border/70"><td className="p-2 font-mono dir-ltr break-all">{row.loc}</td><td className="p-2">{row.valid ? 'Valid' : 'Invalid'}</td><td className="p-2">{row.lastmod || '—'}</td><td className="p-2">{row.reason || '—'}</td></tr>)}</tbody></table></div>}
             {resultObject?.rows && Array.isArray(resultObject.rows) && <div className="overflow-x-auto"><table className="w-full text-xs"><thead><tr className="border-b border-border">{['keyword','suppliedMonthlySearchVolume','gscClicks','gscImpressions','gscCtr','gscAveragePosition'].map(k => <th key={k} className="p-2 text-start">{k}</th>)}</tr></thead><tbody>{resultObject.rows.map((row: any, i: number) => <tr key={row.keyword+i} className="border-b border-border/70"><td className="p-2">{row.keyword}</td><td className="p-2">{formatNumber(row.suppliedMonthlySearchVolume)}</td><td className="p-2">{formatNumber(row.gscClicks)}</td><td className="p-2">{formatNumber(row.gscImpressions)}</td><td className="p-2">{row.gscCtr === null ? '—' : (row.gscCtr*100).toFixed(2)+'%'}</td><td className="p-2">{formatNumber(row.gscAveragePosition)}</td></tr>)}</tbody></table></div>}
             {resultObject?.notEvaluated && <div className="rounded-md bg-muted/30 p-3"><h3 className="text-xs font-semibold">{isFa ? 'موارد بررسی‌نشده' : 'Not evaluated'}</h3><ul className="mt-2 list-disc ps-4 text-xs text-muted-foreground space-y-1">{resultObject.notEvaluated.map((item: string) => <li key={item}>{item}</li>)}</ul></div>}
-            {resultObject?.sourceNote && <p className="text-xs leading-relaxed text-muted-foreground">{resultObject.sourceNote}</p>}
+            {resultObject?.sourceNote && resultObject?.provider !== 'Google Autocomplete' && <p className="text-xs leading-relaxed text-muted-foreground">{resultObject.sourceNote}</p>}
             {resultObject?.provenance && <p className="text-xs leading-relaxed text-muted-foreground">{JSON.stringify(resultObject.provenance)}</p>}
           </section>
         )}
