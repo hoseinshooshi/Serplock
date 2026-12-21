@@ -2,7 +2,7 @@ import express from 'express';
 import { verifyFirebaseBearerToken } from '../services/firebaseAuthVerify.ts';
 import { analyzeSeoContent, validateSitemapXml } from '../services/seoContentAnalyzer.ts';
 import {
-  getDataForSeoKeywordSuggestions,
+  getGoogleAutocompleteSuggestions,
   getSeoProviderCapabilities,
   runPageSpeedAnalysis,
   validatePublicWebsiteUrl,
@@ -73,7 +73,7 @@ seoToolsRouter.get('/capabilities', (_req, res) => {
     ...capabilities,
     providers: {
       pageSpeed: capabilities.pageSpeedConfigured ? 'configured' : 'not-configured',
-      dataForSeo: capabilities.dataForSeoConfigured ? 'configured' : 'not-configured',
+      keywordSuggestions: 'available',
       seoWorker: capabilities.seoWorkerConfigured ? 'configured' : 'not-configured',
     },
   });
@@ -169,33 +169,28 @@ seoToolsRouter.post('/pagespeed', async (req, res) => {
 });
 
 seoToolsRouter.post('/keywords/suggestions', async (req, res) => {
-  const { projectId, keyword, locationCode, languageName, limit = 50, costAcknowledged } = req.body || {};
+  const { projectId, keyword, languageName = 'English', countryCode, limit = 10 } = req.body || {};
   if (!isValidProjectId(projectId)) {
     return res.status(400).json({ error: 'A valid projectId is required.', code: 'INVALID_PROJECT' });
   }
   if (typeof keyword !== 'string' || !keyword.trim() || keyword.length > 200) {
     return res.status(400).json({ error: 'Enter a keyword phrase (up to 200 characters).', code: 'INVALID_KEYWORD' });
   }
-  if (typeof languageName !== 'string' || !languageName.trim() || languageName.length > 80) {
-    return res.status(400).json({ error: 'Enter a supported language name for DataForSEO.', code: 'INVALID_LANGUAGE' });
+  if (typeof languageName !== 'string' || !languageName.trim() || languageName.length > 40) {
+    return res.status(400).json({ error: 'Enter a language name or code, such as Persian or fa.', code: 'INVALID_LANGUAGE' });
   }
-  if (locationCode !== undefined && (!Number.isInteger(locationCode) || locationCode <= 0)) {
-    return res.status(400).json({ error: 'locationCode must be a positive numeric DataForSEO location code.', code: 'INVALID_LOCATION' });
+  if (countryCode !== undefined && countryCode !== null &&
+      (typeof countryCode !== 'string' || !/^[a-zA-Z]{2}$/.test(countryCode.trim()))) {
+    return res.status(400).json({ error: 'countryCode must be a two-letter ISO country code, such as IR or DE.', code: 'INVALID_COUNTRY' });
   }
-  if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
-    return res.status(400).json({ error: 'limit must be between 1 and 100.', code: 'INVALID_LIMIT' });
-  }
-  if (costAcknowledged !== true) {
-    return res.status(400).json({
-      error: 'Confirm that DataForSEO may bill this provider request before continuing.',
-      code: 'COST_ACKNOWLEDGEMENT_REQUIRED',
-    });
+  if (!Number.isInteger(limit) || limit < 1 || limit > 10) {
+    return res.status(400).json({ error: 'limit must be between 1 and 10 for Google Autocomplete.', code: 'INVALID_LIMIT' });
   }
   try {
-    const result = await getDataForSeoKeywordSuggestions({
+    const result = await getGoogleAutocompleteSuggestions({
       keyword: keyword.trim(),
-      locationCode,
       languageName: languageName.trim(),
+      countryCode,
       limit,
     });
     res.setHeader('Cache-Control', 'no-store');
@@ -204,11 +199,11 @@ seoToolsRouter.post('/keywords/suggestions', async (req, res) => {
       projectId,
       userId: res.locals.userId,
       runAt: new Date().toISOString(),
-      provider: 'DataForSEO',
+      provider: 'Google Autocomplete',
       result,
     });
   } catch (error) {
-    return sendError(res, error, 'Keyword research request failed.');
+    return sendError(res, error, 'Keyword suggestion request failed.');
   }
 });
 

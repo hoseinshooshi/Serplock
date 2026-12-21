@@ -3,7 +3,7 @@ import { isIP } from 'node:net';
 export interface SeoProviderCapabilities {
   contentAnalyzer: true;
   pageSpeedConfigured: boolean;
-  dataForSeoConfigured: boolean;
+  keywordSuggestionsAvailable: true;
   seoWorkerConfigured: boolean;
 }
 
@@ -15,7 +15,7 @@ export function getSeoProviderCapabilities(): SeoProviderCapabilities {
   return {
     contentAnalyzer: true,
     pageSpeedConfigured: Boolean(envValue('PAGESPEED_INSIGHTS_API_KEY')),
-    dataForSeoConfigured: Boolean(envValue('DATAFORSEO_API_KEY')),
+    keywordSuggestionsAvailable: true,
     seoWorkerConfigured: Boolean(envValue('SEO_WORKER_URL') && envValue('SEO_WORKER_SECRET')),
   };
 }
@@ -192,94 +192,163 @@ export async function runPageSpeedAnalysis(input: {
   };
 }
 
-export interface DataForSeoKeywordSuggestion {
+export interface GoogleAutocompleteSuggestion {
   keyword: string;
-  searchVolume: number | null;
-  cpc: number | null;
-  competition: number | string | null;
-  keywordDifficulty: number | null;
-  monthlySearches: Array<{ year: number; month: number; searchVolume: number | null }>;
 }
 
-function readNumber(value: unknown): number | null {
-  if (typeof value === 'number' && Number.isFinite(value)) return value;
-  return null;
+const GOOGLE_LANGUAGE_ALIASES: Record<string, string> = {
+  arabic: 'ar',
+  chinese: 'zh-CN',
+  dutch: 'nl',
+  english: 'en',
+  farsi: 'fa',
+  french: 'fr',
+  german: 'de',
+  hindi: 'hi',
+  italian: 'it',
+  japanese: 'ja',
+  persian: 'fa',
+  portuguese: 'pt',
+  russian: 'ru',
+  spanish: 'es',
+  turkish: 'tr',
+};
+
+export function normalizeGoogleLanguage(value: string): string {
+  const normalized = value.trim().toLowerCase().replace(/_/g, '-');
+  const language = GOOGLE_LANGUAGE_ALIASES[normalized] || normalized;
+  if (!/^[a-z]{2,3}(?:-[a-z]{2})?$/.test(language)) {
+    const error = new Error('Enter a language name such as Persian or a language code such as fa.');
+    (error as Error & { code?: string; status?: number }).code = 'INVALID_LANGUAGE';
+    (error as Error & { status?: number }).status = 400;
+    throw error;
+  }
+  return language;
 }
 
-export async function getDataForSeoKeywordSuggestions(input: {
+export function normalizeGoogleCountry(value?: string): string | undefined {
+  if (!value?.trim()) return undefined;
+  const country = value.trim().toUpperCase();
+  if (!/^[A-Z]{2}$/.test(country)) {
+    const error = new Error('Country must be a two-letter ISO country code, such as IR or DE.');
+    (error as Error & { code?: string; status?: number }).code = 'INVALID_COUNTRY';
+    (error as Error & { status?: number }).status = 400;
+    throw error;
+  }
+  return country;
+}
+
+export function parseGoogleAutocompletePayload(
+  payload: unknown,
+  seedKeyword: string,
+  limit: number,
+): GoogleAutocompleteSuggestion[] {
+  if (!Array.isArray(payload) || !Array.isArray(payload[1])) {
+    throw new Error('Google Autocomplete returned an unexpected response.');
+  }
+
+  const seed = seedKeyword.trim().toLocaleLowerCase();
+  const seen = new Set<string>();
+  const suggestions: GoogleAutocompleteSuggestion[] = [];
+
+  for (const value of payload[1]) {
+    if (typeof value !== 'string') continue;
+    const keyword = value.trim();
+    const key = keyword.toLocaleLowerCase();
+    if (!keyword || key === seed || seen.has(key)) continue;
+    seen.add(key);
+    suggestions.push({ keyword });
+    if (suggestions.length >= limit) break;
+  }
+
+  return suggestions;
+}
+
+/**
+ * Uses Google's public Search autocomplete suggestion endpoint.
+ * It provides query ideas only: it does not return search volume, CPC,
+ * competition or keyword difficulty. This endpoint is undocumented and
+ * may be rate-limited or changed by Google.
+ */
+export async function getGoogleAutocompleteSuggestions(input: {
   keyword: string;
-  locationCode?: number;
   languageName: string;
+  countryCode?: string;
   limit: number;
-}): Promise<{ items: DataForSeoKeywordSuggestion[]; providerCostUsd: number | null; providerTaskId: string | null }> {
-  const credential = envValue('DATAFORSEO_API_KEY').replace(/^Basic\s+/i, '');
-  if (!credential) {
-    const error = new Error('DataForSEO is not configured. Add DATAFORSEO_API_KEY to the server environment.');
-    (error as Error & { code?: string; status?: number }).code = 'DATAFORSEO_NOT_CONFIGURED';
-    (error as Error & { status?: number }).status = 503;
+}): Promise<{
+  provider: 'Google Autocomplete';
+  items: GoogleAutocompleteSuggestion[];
+  seedKeyword: string;
+  language: string;
+  countryCode: string | null;
+  metricsAvailable: false;
+  fetchedAt: string;
+  sourceNote: string;
+}> {
+  const keyword = input.keyword.trim();
+  if (!keyword || keyword.length > 200) {
+    const error = new Error('Enter a keyword phrase (up to 200 characters).');
+    (error as Error & { code?: string; status?: number }).code = 'INVALID_KEYWORD';
+    (error as Error & { status?: number }).status = 400;
     throw error;
   }
 
-  const body: Record<string, unknown> = {
-    keyword: input.keyword,
-    language_name: input.languageName,
-    include_serp_info: false,
-    include_seed_keyword: true,
-    limit: input.limit,
-  };
-  if (input.locationCode) body.location_code = input.locationCode;
+  const language = normalizeGoogleLanguage(input.languageName);
+  const countryCode = normalizeGoogleCountry(input.countryCode);
+  const limit = Math.min(10, Math.max(1, Math.trunc(input.limit)));
 
-  const response = await fetch('https://api.dataforseo.com/v3/dataforseo_labs/google/keyword_suggestions/live', {
-    method: 'POST',
-    headers: {
-      Authorization: 'Basic ' + credential,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify([body]),
-    signal: AbortSignal.timeout(20_000),
-  });
-  const payload = await response.json().catch(() => ({})) as Record<string, any>;
-  if (!response.ok) {
-    const error = new Error('DataForSEO request failed (' + response.status + '). Check provider credentials and account balance.');
-    (error as Error & { code?: string; status?: number }).code = response.status === 429 ? 'DATAFORSEO_RATE_LIMITED' : 'DATAFORSEO_REQUEST_FAILED';
-    (error as Error & { status?: number }).status = response.status === 429 ? 429 : 502;
-    throw error;
-  }
+  const endpoint = new URL('https://suggestqueries.google.com/complete/search');
+  endpoint.searchParams.set('client', 'firefox');
+  endpoint.searchParams.set('q', keyword);
+  endpoint.searchParams.set('hl', language);
+  if (countryCode) endpoint.searchParams.set('gl', countryCode);
 
-  const task = payload.tasks?.[0] || {};
-  if (Number(task.status_code || 0) >= 40000 || Number(payload.status_code || 0) >= 40000) {
-    const error = new Error(String(task.status_message || payload.status_message || 'DataForSEO rejected this keyword request.').slice(0, 1000));
-    (error as Error & { code?: string; status?: number }).code = 'DATAFORSEO_TASK_FAILED';
+  let response: Response;
+  try {
+    response = await fetch(endpoint, {
+      headers: {
+        Accept: 'application/json',
+        'User-Agent': 'Mozilla/5.0 (compatible; Serplock/1.0; keyword-suggestions)',
+      },
+      signal: AbortSignal.timeout(10_000),
+    });
+  } catch {
+    const error = new Error('Google Autocomplete could not be reached. Please retry later.');
+    (error as Error & { code?: string; status?: number }).code = 'GOOGLE_AUTOCOMPLETE_UNAVAILABLE';
     (error as Error & { status?: number }).status = 502;
     throw error;
   }
 
-  const resultRows = Array.isArray(task.result) ? task.result : [];
-  const rawItems = resultRows.flatMap((row: any) => Array.isArray(row?.items) ? row.items : []);
-  const items = rawItems.map((raw: any): DataForSeoKeywordSuggestion => {
-    const data = raw.keyword_data || raw;
-    const info = data.keyword_info || raw.keyword_info || {};
-    const properties = data.keyword_properties || raw.keyword_properties || {};
-    const searches = Array.isArray(info.monthly_searches) ? info.monthly_searches : [];
-    return {
-      keyword: String(data.keyword || raw.keyword || ''),
-      searchVolume: readNumber(info.search_volume ?? raw.search_volume),
-      cpc: readNumber(info.cpc ?? raw.cpc),
-      competition: typeof info.competition === 'number' || typeof info.competition === 'string' ? info.competition : null,
-      keywordDifficulty: readNumber(properties.keyword_difficulty ?? raw.keyword_difficulty),
-      monthlySearches: searches.map((m: any) => ({
-        year: Number(m.year) || 0,
-        month: Number(m.month) || 0,
-        searchVolume: readNumber(m.search_volume),
-      })),
-    };
-  }).filter((item: DataForSeoKeywordSuggestion) => item.keyword.length > 0);
+  if (!response.ok) {
+    const error = new Error(response.status === 429
+      ? 'Google Autocomplete is temporarily rate-limiting requests. Please retry later.'
+      : 'Google Autocomplete request failed (' + response.status + ').');
+    (error as Error & { code?: string; status?: number }).code = response.status === 429
+      ? 'GOOGLE_AUTOCOMPLETE_RATE_LIMITED'
+      : 'GOOGLE_AUTOCOMPLETE_REQUEST_FAILED';
+    (error as Error & { status?: number }).status = response.status === 429 ? 429 : 502;
+    throw error;
+  }
 
-  const taskCost = readNumber(task.cost);
-  const totalCost = readNumber(payload.cost);
+  const payload = await response.json().catch(() => null);
+  let items: GoogleAutocompleteSuggestion[];
+  try {
+    items = parseGoogleAutocompletePayload(payload, keyword, limit);
+  } catch {
+    const error = new Error('Google Autocomplete returned an unreadable response. Please retry later.');
+    (error as Error & { code?: string; status?: number }).code = 'GOOGLE_AUTOCOMPLETE_BAD_RESPONSE';
+    (error as Error & { status?: number }).status = 502;
+    throw error;
+  }
+
   return {
+    provider: 'Google Autocomplete',
     items,
-    providerCostUsd: taskCost ?? totalCost,
-    providerTaskId: typeof task.id === 'string' ? task.id : null,
+    seedKeyword: keyword,
+    language,
+    countryCode: countryCode || null,
+    metricsAvailable: false,
+    fetchedAt: new Date().toISOString(),
+    sourceNote: 'Google Autocomplete query suggestions only. Search volume, CPC, competition and keyword difficulty are not provided by this source.',
   };
 }

@@ -1,11 +1,11 @@
 export interface SeoToolCapabilities {
   contentAnalyzer: boolean;
   pageSpeedConfigured: boolean;
-  dataForSeoConfigured: boolean;
+  keywordSuggestionsAvailable: boolean;
   seoWorkerConfigured: boolean;
   providers: {
     pageSpeed: 'configured' | 'not-configured';
-    dataForSeo: 'configured' | 'not-configured';
+    keywordSuggestions: 'available' | 'unavailable';
     seoWorker: 'configured' | 'not-configured';
   };
 }
